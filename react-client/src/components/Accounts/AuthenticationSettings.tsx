@@ -39,7 +39,12 @@ export default function AuthenticationSettings({
   const postAccountAuthAction = async (data: Record<string, unknown>, errormessage: string) => {
     try {
       await axios.post(accountApiUrl + 'action', data)
-      await session.logout(false)
+      if (data.operation === 'authentication' && !data.enabled) {
+        session.refresh()
+      }
+      else {
+        await session.logout(false)
+      }
     }
     catch {
       showError({
