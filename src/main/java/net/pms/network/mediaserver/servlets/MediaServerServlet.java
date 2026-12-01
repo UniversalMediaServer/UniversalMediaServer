@@ -638,7 +638,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 
 				long totalsize = item.length();
-				boolean unknownTranscodedLength = item.isTranscoded() && renderer.isChunkedTransfer() && totalsize == StoreResource.TRANS_SIZE;
+				boolean unknownTranscodedLength = item.isChunkedTranscode(renderer);
 				if (unknownTranscodedLength) {
 					// The transcoder cannot seek to a byte in output it has not produced.
 					range = new ByteRange(0L, 0L);
@@ -835,7 +835,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					range.setEnd(range.getStart() + cLoverride - (cLoverride > 0 ? 1 : 0));
 
 					if (contentFeatures != null) {
-						resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaContentFeatures(item));
+						resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaContentFeatures(item, renderer));
 					}
 
 					if (samsungMediaInfo != null && item.getMediaInfo() != null && item.getMediaInfo().getDurationInSeconds() > 0) {

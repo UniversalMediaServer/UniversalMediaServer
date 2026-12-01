@@ -26,23 +26,31 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.parsers.DocumentBuilderFactory;
 import net.pms.PMS;
 import net.pms.configuration.RendererConfiguration;
 import net.pms.configuration.UmsConfiguration;
+import net.pms.dlna.DidlHelper;
 import net.pms.encoders.TranscodingSettings;
+import net.pms.formats.MKV;
 import net.pms.formats.audio.MP3;
 import net.pms.media.MediaInfo;
 import net.pms.media.video.MediaVideo;
+import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.Result;
+import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.StoreResourceHelper;
 import net.pms.renderers.Renderer;
 import net.pms.store.ResourceVariant;
 import net.pms.store.StoreResource;
@@ -57,6 +65,8 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+import org.xml.sax.InputSource;
 
 class MediaServerVariantResponseTest {
 
@@ -215,8 +225,10 @@ class MediaServerVariantResponseTest {
 	}
 
 	@Test
-	void vlcDoesNotReceiveABogusContentRangeForTranscodedOutput() throws Exception {
+	void chunkedTranscodeAdvertisesOnlyTheSupportedSeekOperations() throws Exception {
 		renderer = new Renderer(new RendererConfiguration(new File("src/main/external-resources/renderers/VLC-for-desktop.conf")));
+		renderer.getConfiguration().setProperty("DLNAOrgPN", false);
+		var requestedRange = new AtomicReference<Range>();
 		source = new RealFile(renderer, new File("example.mkv")) {
 			@Override
 			public long length() {
@@ -229,21 +241,63 @@ class MediaServerVariantResponseTest {
 			}
 
 			@Override
+			protected String getEngineName() {
+				return "Test";
+			}
+
+			@Override
+			public boolean isTimeSeekable() {
+				return true;
+			}
+
+			@Override
 			public InputStream getInputStream(Range range) {
 				assertFalse(range instanceof ByteRange);
+				requestedRange.set(range);
 				return new ByteArrayInputStream(CONTENT);
 			}
 		};
+		source.setId("123");
+		source.setFormat(new MKV());
+		MediaInfo media = new MediaInfo();
+		media.addVideoTrack(new MediaVideo());
+		media.setDuration(12.5);
+		source.setMediaInfo(media);
 		source.setTranscodingSettings(new TranscodingSettings(null, null));
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
+		assertDidlResource("*", "");
 		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
-			var response = request("GET", "Range", requested);
+			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");
 			assertEquals(200, response.statusCode());
 			assertEquals("none", response.headers().firstValue("Accept-Ranges").orElseThrow());
 			assertTrue(response.headers().firstValue("Content-Range").isEmpty());
 			assertTrue(response.headers().firstValue("Content-Length").isEmpty());
+			assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=00;"));
 			assertArrayEquals(CONTENT, response.body());
+		}
+
+		media.setMediaParser("TEST");
+		renderer.getConfiguration().setProperty("TranscodedVideoFileSize", 12345);
+		renderer.getConfiguration().setProperty("SeekByTime", true);
+		assertDidlResource("DLNA.ORG_OP=10", "");
+		var response = request("GET", "Range", "bytes=0-", "TimeSeekRange.dlna.org", "npt=5-", "getcontentfeatures.dlna.org", "1");
+		assertEquals(200, response.statusCode());
+		assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=10;"));
+		assertEquals(5.0, requestedRange.get().createTimeRange().getStartOrZero());
+		assertArrayEquals(CONTENT, response.body());
+
+		renderer.getConfiguration().setProperty("ChunkedTransfer", false);
+		assertDidlResource("DLNA.ORG_OP=11", "12345");
+	}
+
+	private void assertDidlResource(String additionalInfo, String size) throws Exception {
+		for (String xml : List.of(DidlHelper.getDidlResults(List.of(source)),
+			new Result().addItem(StoreResourceHelper.getItem(source, "*")).toString())) {
+			var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+			var resource = (Element) document.getElementsByTagName("res").item(0);
+			assertEquals("http-get:*:video/mpeg:" + additionalInfo, resource.getAttribute("protocolInfo"));
+			assertEquals(size, resource.getAttribute("size"));
 		}
 	}
 

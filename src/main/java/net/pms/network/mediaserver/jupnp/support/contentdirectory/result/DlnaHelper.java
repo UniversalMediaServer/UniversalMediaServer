@@ -36,7 +36,6 @@ import net.pms.media.video.MediaVideo;
 import net.pms.network.HTTPResource;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.dlna.ORG_CI;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.dlna.ORG_FLAGS;
-import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.dlna.ORG_OP;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.dlna.ORG_PN;
 import net.pms.renderers.Renderer;
 import net.pms.store.StoreItem;
@@ -55,20 +54,15 @@ public class DlnaHelper {
 	protected DlnaHelper() {
 	}
 
-	public static String getDlnaContentFeatures(StoreItem item) {
+	public static String getDlnaContentFeatures(StoreItem item, Renderer renderer) {
 		// TODO: Determine renderer's correct localization value
 		int localizationValue = 1;
 		StringBuilder sb = new StringBuilder();
 		ORG_PN pn = getDlnaOrgPn(item, localizationValue);
 		if (pn != null) {
-			sb.append(pn);
+			sb.append(pn).append(';');
 		}
-		ORG_OP op = getDlnaOrgOp(item);
-		if (sb.length() > 0) {
-			sb.append(op.getParam());
-		} else {
-			sb.append(op);
-		}
+		sb.append(net.pms.dlna.DlnaHelper.getDlnaOrgOp(item, renderer));
 		ORG_CI ci = new ORG_CI();
 		ci.setConverted(item.isTranscoded());
 		sb.append(ci.getParam());
@@ -126,90 +120,12 @@ public class DlnaHelper {
 	}
 
 	protected static String getDlnaAdditionalInfo(StoreItem item, int localizationValue) {
-		StringBuilder sb = new StringBuilder();
 		ORG_PN pn = getDlnaOrgPn(item, localizationValue);
-		if (pn != null) {
-			sb.append(pn);
-		}
-		ORG_OP op = getDlnaOrgOp(item);
-		if (sb.length() > 0) {
-			sb.append(op.getParam());
-		} else {
-			sb.append(op);
-		}
-		return sb.toString();
+		return net.pms.dlna.DlnaHelper.getDlnaProtocolAdditionalInfo(item, item.getDefaultRenderer(), pn == null ? null : pn.toString());
 	}
 
 	protected static int getDlnaLocalesCount() {
 		return DLNA_LOCALES.length;
-	}
-
-	/**
-	 * DLNA.ORG_OP param
-	 *
-	 * Two booleans (binary digits) which determine what transport operations
-	 * the renderer is allowed to perform (in the form of HTTP request headers):
-	 * the first digit allows the renderer to send TimeSeekRange.DLNA.ORG (seek
-	 * by time) headers; the second allows it to send RANGE (seek by byte)
-	 * headers.
-	 *
-	 * 00 - no seeking (or even pausing) allowed 01 - seek by byte 10 - seek by
-	 * time 11 - seek by both
-	 *
-	 * See here for an example of how these options can be mapped to keys on the
-	 * renderer's controller:
-	 *
-	 * Note that seek-by-byte is the preferred option for streamed files [1] and
-	 * seek-by-time is the preferred option for transcoded files.
-	 *
-	 * seek-by-time requires a) support by the renderer (via the SeekByTime
-	 * renderer conf option) and b) support by the transcode engine.
-	 *
-	 * The seek-by-byte fallback doesn't work well with transcoded files [2],
-	 * but it's better than disabling seeking (and pausing) altogether.
-	 *
-	 * @return the DLNA.ORG_OP param
-	 */
-	private static ORG_OP getDlnaOrgOp(StoreItem item) {
-		ORG_OP dlnaOrgOp = new ORG_OP();
-		dlnaOrgOp.setHttpRangeHeaderAccepted(true); // seek by byte (exclusive)
-		final Renderer renderer = item.getDefaultRenderer();
-
-		if (renderer.isTranscodeSeekByTime() && item.isTranscoded() && item.isTimeSeekable()) {
-			/**
-			 * Some renderers - e.g. the PS3 and Panasonic TVs - behave
-			 * erratically when transcoding if we keep the default seek-by-byte
-			 * permission on when permitting seek-by-time.
-			 *
-			 * It's not clear if this is a bug in the DLNA libraries of these
-			 * renderers or a bug in UMS, but setting an option in the renderer
-			 * conf that disables seek-by-byte when we permit seek-by-time -
-			 * e.g.:
-			 *
-			 * SeekByTime = exclusive
-			 *
-			 * works around it.
-			 */
-
-			/**
-			 * TODO (e.g. in a beta release): set seek-by-time (exclusive) here
-			 * for *all* renderers: seek-by-byte isn't needed here (both the
-			 * renderer and the engine support seek-by-time) and may be buggy on
-			 * other renderers than the ones we currently handle.
-			 *
-			 * In the unlikely event that a renderer *requires* seek-by-both
-			 * here, it can opt in with (e.g.):
-			 *
-			 * SeekByTime = both
-			 */
-			dlnaOrgOp.setHttpTimeSeekRangeHeaderAccepted(true);
-			if (renderer.isTranscodeSeekByTimeExclusive()) {
-				// seek by time (exclusive)
-				dlnaOrgOp.setHttpRangeHeaderAccepted(false);
-			}
-		}
-
-		return dlnaOrgOp;
 	}
 
 	/**

@@ -251,6 +251,10 @@ public abstract class StoreItem extends StoreResource {
 		return getTranscodingSettings() != null;
 	}
 
+	public boolean isChunkedTranscode(Renderer playbackRenderer) {
+		return isTranscoded() && playbackRenderer.isChunkedTransfer() && length() == TRANS_SIZE;
+	}
+
 	/**
 	 * @return whether this item is an unbounded, non-seekable live stream (radio-style) that must
 	 * be served as a single persistent HTTP 200 response without byte ranges, rather than as a

@@ -409,6 +409,7 @@ public class StoreResourceHelper {
 		if (mediaType != MediaType.IMAGE) {
 			boolean variants = ResourceVariants.appliesTo(item);
 			boolean directYouTube = item.isDirectYouTubeVideo();
+			boolean chunkedTranscode = item.isChunkedTranscode(renderer);
 			int indexCount = variants ? 0 : 1;
 			if (!variants && renderer.isDLNALocalizationRequired()) {
 				indexCount = DlnaHelper.getDlnaLocalesCount();
@@ -445,7 +446,7 @@ public class StoreResourceHelper {
 					long transcodedSize = renderer.getTranscodedSize();
 					if (!isTrancoded) {
 						res.setSize(mediaInfo.getSize());
-					} else if (transcodedSize != 0) {
+					} else if (!chunkedTranscode && transcodedSize != 0) {
 						res.setSize(transcodedSize);
 					}
 
@@ -543,7 +544,7 @@ public class StoreResourceHelper {
 							if (mediaInfo.getSize() != 0) {
 								res.setSize(mediaInfo.getSize());
 							}
-						} else {
+						} else if (!chunkedTranscode) {
 							// Calculate WAV size
 							if (defaultAudioTrack != null && mediaInfo.getDurationInSeconds() > 0.0 && transcodeFrequency > 0 &&
 								transcodeNumberOfChannels > 0) {
@@ -556,11 +557,13 @@ public class StoreResourceHelper {
 								res.setSize(mediaInfo.getSize());
 							}
 						}
-					} else {
+					} else if (!chunkedTranscode) {
 						res.setSize(item.length());
 					}
 				} else {
-					res.setSize(StoreResource.TRANS_SIZE);
+					if (!chunkedTranscode) {
+						res.setSize(StoreResource.TRANS_SIZE);
+					}
 					res.setDuration("09:59:59");
 					res.setBitrate(1000000);
 				}
