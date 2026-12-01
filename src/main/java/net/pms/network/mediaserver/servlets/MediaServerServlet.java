@@ -25,6 +25,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -33,6 +34,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.pms.configuration.RendererConfigurations;
 import net.pms.dlna.DLNAImageInputStream;
 import net.pms.dlna.DLNAImageProfile;
@@ -56,6 +59,7 @@ import net.pms.network.mediaserver.MediaServer;
 import net.pms.network.mediaserver.MediaServerRequest;
 import net.pms.network.mediaserver.MediaServerRequestType;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.DlnaHelper;
+import net.pms.parsers.YoutubeParser;
 import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
@@ -95,6 +99,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 	private static final String HEAD = "HEAD";
 	private static final int BUFFER_SIZE = 8 * 1024;
 	private static final String HTTP_HEADER_RANGE_PREFIX = "bytes=";
+	private static final Pattern YOUTUBE_BYTE_RANGE = Pattern.compile("bytes=(?:[0-9]+-[0-9]*|-[0-9]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern YOUTUBE_CONTENT_RANGE = Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+)");
 
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
@@ -463,7 +469,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		sendResponse(req, resp, renderer, 200, input, -1, true, new StartStopListener(req.getRemoteAddr(), item));
 	}
 
-	private static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource,
+	static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource,
 		String filename) throws IOException {
 		// Request to retrieve a file
 		if (resource instanceof StoreItem item) {
@@ -610,6 +616,10 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					return;
 				}
 			} else if (item.isCodeValid(item)) {
+				if (item.isDirectYouTubeVideo()) {
+					sendDirectYouTubeResponse(req, resp, renderer, item);
+					return;
+				}
 				// This is a request for a regular file.
 
 				// If range has not been initialized yet and the LibraryResource
@@ -628,6 +638,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 
 				long totalsize = item.length();
+				boolean unknownTranscodedLength = item.isTranscoded() && renderer.isChunkedTransfer() && totalsize == StoreResource.TRANS_SIZE;
+				if (unknownTranscodedLength) {
+					// The transcoder cannot seek to a byte in output it has not produced.
+					range = new ByteRange(0L, 0L);
+					status = HttpServletResponse.SC_OK;
+				}
 				boolean ignoreTranscodeByteRangeRequests = renderer.ignoreTranscodeByteRangeRequests();
 
 				// Ignore ByteRangeRequests while media is transcoded
@@ -826,7 +842,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						resp.setHeader("MediaInfo.sec", "SEC_Duration=" + (long) (item.getMediaInfo().getDurationInSeconds() * 1000));
 					}
 
-					if (item.isUnboundedLiveStream()) {
+					if (item.isUnboundedLiveStream() || unknownTranscodedLength) {
 						resp.setHeader("Accept-Ranges", "none");
 					} else if (!item.isTranscoded() || renderer.isTranscodeSeekByByte()) {
 						resp.setHeader("Accept-Ranges", "bytes");
@@ -866,6 +882,83 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			return "Cannot read the source of \"" + name + "\": " + upstreamError;
 		}
 		return "No source stream for \"" + name + "\"";
+	}
+
+	private static void sendDirectYouTubeResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		StoreItem item) throws IOException {
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		boolean head = HEAD.equalsIgnoreCase(req.getMethod());
+		String range = req.getHeader("Range");
+		if (range != null && !YOUTUBE_BYTE_RANGE.matcher(range).matches()) {
+			range = null;
+		}
+		HttpResponse<InputStream> upstream;
+		try {
+			upstream = YoutubeParser.openDirectVideo(item.getSystemName(), head, range);
+		} catch (IOException e) {
+			LOGGER.debug("No direct YouTube video available for {}", item.getName());
+			respondBadGateway(req, resp, "YouTube did not provide a playable MP4 stream");
+			return;
+		}
+		InputStream input = upstream.body();
+		int status = upstream.statusCode();
+		String contentRange = upstream.headers().firstValue("Content-Range").orElse("");
+		boolean handedOff = false;
+		try {
+			if (status == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
+				if (contentRange.matches("bytes \\*/[0-9]+")) {
+					resp.setHeader("Content-Range", contentRange);
+				}
+				resp.sendError(status);
+				return;
+			}
+			long length = upstream.headers().firstValueAsLong("Content-Length").orElse(-1);
+			if (length == 0 || length < -1 || length >= StoreResource.TRANS_SIZE) {
+				respondBadGateway(req, resp, "YouTube returned an invalid content length");
+				return;
+			}
+			if (status == HttpServletResponse.SC_PARTIAL_CONTENT) {
+				long rangeLength = directYouTubeRangeLength(contentRange);
+				if (range == null || rangeLength <= 0 || (length != -1 && length != rangeLength)) {
+					respondBadGateway(req, resp, "YouTube returned an invalid byte range");
+					return;
+				}
+				length = rangeLength;
+				resp.setHeader("Content-Range", contentRange);
+			}
+			resp.setContentType(HTTPResource.MP4_TYPEMIME);
+			if (status == HttpServletResponse.SC_PARTIAL_CONTENT ||
+				"bytes".equalsIgnoreCase(upstream.headers().firstValue("Accept-Ranges").orElse(""))) {
+				resp.setHeader("Accept-Ranges", "bytes");
+			}
+			sendResponse(req, resp, renderer, status, input, length, !head,
+				head ? null : new StartStopListener(req.getRemoteAddr(), item));
+			handedOff = true;
+		} catch (NumberFormatException e) {
+			respondBadGateway(req, resp, "YouTube returned an invalid content length");
+		} finally {
+			if (!handedOff) {
+				input.close();
+			}
+		}
+	}
+
+	static long directYouTubeRangeLength(String contentRange) {
+		Matcher matcher = YOUTUBE_CONTENT_RANGE.matcher(contentRange);
+		if (!matcher.matches()) {
+			return -1;
+		}
+		try {
+			long first = Long.parseLong(matcher.group(1));
+			long last = Long.parseLong(matcher.group(2));
+			long total = Long.parseLong(matcher.group(3));
+			return last >= first && last < total && total < StoreResource.TRANS_SIZE ? last - first + 1 : -1;
+		} catch (NumberFormatException e) {
+			return -1;
+		}
 	}
 
 	private static ByteRange getRange(String rangeStr, long streamLength) {

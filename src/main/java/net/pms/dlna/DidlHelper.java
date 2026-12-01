@@ -321,6 +321,7 @@ public class DidlHelper extends DlnaHelper {
 			appendImage(item, sb);
 		} else if (item != null) {
 			boolean variants = ResourceVariants.appliesTo(item);
+			boolean directYouTube = item.isDirectYouTubeVideo();
 			int indexCount = variants ? 0 : 1;
 			if (!variants && renderer.isDLNALocalizationRequired()) {
 				indexCount = getDLNALocalesCount();
@@ -329,12 +330,13 @@ public class DidlHelper extends DlnaHelper {
 			for (int c = 0; c < indexCount; c++) {
 				openTag(sb, "res");
 				addAttribute(sb, "xmlns:dlna", "urn:schemas-dlna-org:metadata-1-0/");
-				String dlnaOrgPnFlags = getDlnaOrgPnFlags(item, c);
 				String dlnaOrgFlags = "*";
-				if (renderer.isSendDLNAOrgFlags()) {
+				if (!directYouTube && renderer.isSendDLNAOrgFlags()) {
+					String dlnaOrgPnFlags = getDlnaOrgPnFlags(item, c);
 					dlnaOrgFlags = (dlnaOrgPnFlags != null ? (dlnaOrgPnFlags + ";") : "") + getDlnaOrgOpFlags(item);
 				}
-				String tempString = "http-get:*:" + item.getRendererMimeType() + ":" + dlnaOrgFlags;
+				String mime = directYouTube ? HTTPResource.MP4_TYPEMIME : item.getRendererMimeType();
+				String tempString = "http-get:*:" + mime + ":" + dlnaOrgFlags;
 				addAttribute(sb, "protocolInfo", tempString);
 				if (subsAreValidForStreaming && mediaSubtitle != null && renderer.offerSubtitlesByProtocolInfo() && !renderer.useClosedCaption()) {
 					addAttribute(sb, "pv:subtitleFileType", mediaSubtitle.getType().getExtension().toUpperCase());
@@ -346,7 +348,11 @@ public class DidlHelper extends DlnaHelper {
 					addAttribute(sb, "importUri", new StringBuilder(MediaServer.getURL()).append("/import?id=").append(item.getId()).toString());
 				}
 
-				if (format != null && format.isVideo() && mediaInfo != null && mediaInfo.isMediaParsed()) {
+				if (directYouTube) {
+					if (mediaInfo != null && mediaInfo.getDurationInSeconds() > 0) {
+						addAttribute(sb, "duration", mediaInfo.getDurationString());
+					}
+				} else if (format != null && format.isVideo() && mediaInfo != null && mediaInfo.isMediaParsed()) {
 					long transcodedSize = renderer.getTranscodedSize();
 					if (!item.isTranscoded()) {
 						addAttribute(sb, "size", mediaInfo.getSize());
@@ -542,7 +548,7 @@ public class DidlHelper extends DlnaHelper {
 				}
 			}
 
-			if (!variants && renderer.offerHlsResource() && mediaInfo != null && mediaInfo.isVideo()) {
+			if (!variants && !directYouTube && renderer.offerHlsResource() && mediaInfo != null && mediaInfo.isVideo()) {
 				openTag(sb, "res");
 				addAttribute(sb, "protocolInfo", "http-get:*:" + HTTPResource.HLS_TYPEMIME + ":*");
 				if (mediaInfo.getDuration() != null && mediaInfo.getDuration() != 0.0) {

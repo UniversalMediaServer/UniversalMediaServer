@@ -37,14 +37,19 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.pms.PMS;
+import net.pms.configuration.RendererConfiguration;
 import net.pms.configuration.UmsConfiguration;
+import net.pms.encoders.TranscodingSettings;
 import net.pms.formats.audio.MP3;
 import net.pms.media.MediaInfo;
 import net.pms.media.video.MediaVideo;
 import net.pms.renderers.Renderer;
 import net.pms.store.ResourceVariant;
+import net.pms.store.StoreResource;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.ResourceVariantItem;
+import net.pms.util.ByteRange;
+import net.pms.util.Range;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
@@ -94,9 +99,13 @@ class MediaServerVariantResponseTest {
 		ServletHolder holder = new ServletHolder(new HttpServlet() {
 			@Override
 			protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
-				ResourceVariantItem item = new ResourceVariantItem(source, renderer, variant, null);
 				String filename = request.getRequestURI().substring(1);
-				MediaServerServlet.sendVariantResponse(request, response, renderer, item, filename);
+				if (filename.equals("transcoded")) {
+					MediaServerServlet.sendMediaResponse(request, response, renderer, source, filename);
+				} else {
+					ResourceVariantItem item = new ResourceVariantItem(source, renderer, variant, null);
+					MediaServerServlet.sendVariantResponse(request, response, renderer, item, filename);
+				}
 			}
 		});
 		holder.setAsyncSupported(true);
@@ -195,6 +204,47 @@ class MediaServerVariantResponseTest {
 		uri = uri.resolve("/segment-3.ts");
 		assertEquals(404, request("GET").statusCode());
 		assertEquals(0, opens.get());
+	}
+
+	@Test
+	void rejectsTheUnknownLengthSentinelInYouTubeByteRanges() {
+		assertEquals(64, MediaServerServlet.directYouTubeRangeLength("bytes 0-63/1024"));
+		assertEquals(-1, MediaServerServlet.directYouTubeRangeLength("bytes 0-63/9223372034707292159"));
+		assertEquals(-1, MediaServerServlet.directYouTubeRangeLength("bytes 0-1024/1024"));
+		assertEquals(-1, MediaServerServlet.directYouTubeRangeLength("bytes 500-400/1024"));
+	}
+
+	@Test
+	void vlcDoesNotReceiveABogusContentRangeForTranscodedOutput() throws Exception {
+		renderer = new Renderer(new RendererConfiguration(new File("src/main/external-resources/renderers/VLC-for-desktop.conf")));
+		source = new RealFile(renderer, new File("example.mkv")) {
+			@Override
+			public long length() {
+				return TRANS_SIZE;
+			}
+
+			@Override
+			public String getMimeType() {
+				return "video/mpeg";
+			}
+
+			@Override
+			public InputStream getInputStream(Range range) {
+				assertFalse(range instanceof ByteRange);
+				return new ByteArrayInputStream(CONTENT);
+			}
+		};
+		source.setTranscodingSettings(new TranscodingSettings(null, null));
+		assertEquals(StoreResource.TRANS_SIZE, source.length());
+		uri = uri.resolve("/transcoded");
+		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
+			var response = request("GET", "Range", requested);
+			assertEquals(200, response.statusCode());
+			assertEquals("none", response.headers().firstValue("Accept-Ranges").orElseThrow());
+			assertTrue(response.headers().firstValue("Content-Range").isEmpty());
+			assertTrue(response.headers().firstValue("Content-Length").isEmpty());
+			assertArrayEquals(CONTENT, response.body());
+		}
 	}
 
 }

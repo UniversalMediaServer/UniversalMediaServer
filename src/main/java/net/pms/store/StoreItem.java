@@ -64,6 +64,7 @@ import net.pms.store.container.ChapterFileTranscodeVirtualFolder;
 import net.pms.store.item.DVDISOTitle;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.VirtualVideoAction;
+import net.pms.store.item.FeedItem;
 import net.pms.store.item.WebStream;
 import net.pms.util.ByteRange;
 import net.pms.util.FileUtil;
@@ -74,6 +75,7 @@ import net.pms.util.MpegUtil;
 import net.pms.util.Range;
 import net.pms.util.SubtitleUtils;
 import net.pms.util.TimeRange;
+import net.pms.util.UMSUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -234,6 +236,15 @@ public abstract class StoreItem extends StoreResource {
 	 */
 	public void setTranscodingSettings(TranscodingSettings transcodingSettings) {
 		this.transcodingSettings = transcodingSettings;
+	}
+
+	public boolean isYouTubeVideo() {
+		return (this instanceof FeedItem || this instanceof WebStream) && getType() == Format.VIDEO &&
+			getSystemName() != null && UMSUtils.isYouTubeURL(getSystemName());
+	}
+
+	public boolean isDirectYouTubeVideo() {
+		return isYouTubeVideo() && (!isTranscoded() || renderer.getUmsConfiguration().isDisableTranscoding());
 	}
 
 	public boolean isTranscoded() {

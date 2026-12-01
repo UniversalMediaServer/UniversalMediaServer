@@ -46,6 +46,7 @@ import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.WebAudioStream;
+import net.pms.store.item.WebVideoStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,6 +122,28 @@ class ResourceVariantsTest {
 			assertFalse(auto.hasAttribute("size"));
 			assertFalse(auto.hasAttribute("sampleFrequency"));
 			assertFalse(original.getAttribute("protocolInfo").contains("DLNA.ORG_PN="));
+		}
+	}
+
+	@Test
+	void directYouTubeDoesNotAdvertiseAdaptiveTrackSizeOrSeekability() throws Exception {
+		var stream = new WebVideoStream(ControlPoint.getRenderer(), "A video", "https://www.youtube.com/shorts/example", null);
+		assertTrue(stream.isValid());
+		stream.setId("123");
+		MediaInfo media = new MediaInfo();
+		media.setMediaParser("WEBSTREAM");
+		media.setMimeType("video/mp4; codecs=avc1");
+		media.setSize(20986107);
+		media.setDuration(69.799);
+		stream.setMediaInfo(media);
+		for (String xml : List.of(DidlHelper.getDidlResults(List.of(stream)),
+			new Result().addItem(StoreResourceHelper.getItem(stream, "*")).toString())) {
+			var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+			var resource = (Element) document.getElementsByTagName("res").item(0);
+			assertEquals("http-get:*:video/mp4:*", resource.getAttribute("protocolInfo"));
+			assertFalse(resource.hasAttribute("size"));
+			assertFalse(resource.hasAttribute("bitrate"));
+			assertTrue(resource.getTextContent().contains("/ums/media/"));
 		}
 	}
 
