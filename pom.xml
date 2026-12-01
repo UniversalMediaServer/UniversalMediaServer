@@ -75,7 +75,8 @@
 		<project.binaries-base>https://www.universalmediaserver.com/binaries</project.binaries-base>
 
 		<!-- This MUST be bumped every time binaries (files in /bin) are changed, or the Windows installer will not replace them -->
-		<binary-revision>226</binary-revision>
+	<binary-revision>227</binary-revision>
+	<yt-dlp-version>2026.11.23</yt-dlp-version>
 
 		<exec-maven-plugin-version>3.6.4</exec-maven-plugin-version>
 		<maven-antrun-plugin-version>3.2.0</maven-antrun-plugin-version>
@@ -1161,7 +1162,7 @@
 										<get src="${project.binaries-base}/win32/mplayer.exe" dest="${project.binaries}/windows/mplayer.exe"  usetimestamp="true" />
 										<get src="${project.binaries-base}/win32/tsMuxeR.exe" dest="${project.binaries}/windows/tsMuxeR.exe" usetimestamp="true" />
 										<get src="${project.binaries-base}/win32/vcomp100.dll" dest="${project.binaries}/windows/vcomp100.dll" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp.exe" dest="${project.binaries}/windows/youtube-dl.exe" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp.exe" dest="${project.binaries}/windows/youtube-dl.exe" usetimestamp="true" />
 										<get src="${project.binaries-base}/win32/codecs/drv33260.dll" dest="${project.binaries}/windows/codecs/drv33260.dll" usetimestamp="true" />
 										<get src="${project.binaries-base}/win32/codecs/drv43260.dll" dest="${project.binaries}/windows/codecs/drv43260.dll" usetimestamp="true" />
 										<get src="${project.binaries-base}/win32/codecs/drvc.dll" dest="${project.binaries}/windows/codecs/drvc.dll" usetimestamp="true" />
@@ -1525,7 +1526,7 @@
 
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/linux/arm64/ffmpeg/v9/ffmpeg" dest="${project.binaries}/linux/arm64/ffmpeg/ffmpeg" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_linux_aarch64" dest="${project.binaries}/linux/arm64/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_linux_aarch64" dest="${project.binaries}/linux/arm64/youtube-dl" usetimestamp="true" />
 									</target>
 								</configuration>
 							</execution>
@@ -1674,7 +1675,7 @@
 										<get src="${project.binaries-base}/linux/x86_64/ffmpeg/v9/ffmpeg" dest="${project.binaries}/linux/x86_64/ffmpeg/ffmpeg" usetimestamp="true" />
 										<get src="${project.binaries-base}/linux/x86_64/tsMuxeR" dest="${project.binaries}/linux/x86_64/tsMuxeR" usetimestamp="true" />
 										<get src="${project.binaries-base}/linux/x86_64/tsMuxeR_licence.txt" dest="${project.binaries}/linux/x86_64/tsMuxeR_license.txt" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_linux" dest="${project.binaries}/linux/x86_64/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_linux" dest="${project.binaries}/linux/x86_64/youtube-dl" usetimestamp="true" />
 										<get src="https://github.com/bell-sw/Liberica/releases/download/25.0.5.0.3%2B5/bellsoft-jre25.0.5.0.3+5-linux-amd64.tar.gz" dest="${project.binaries}/linux/x86_64/jre${project.jre-version}.tar.gz" usetimestamp="true" />
 										<untar src="${project.binaries}/linux/x86_64/jre${project.jre-version}.tar.gz" dest="${project.binaries}/linux/x86_64/jre${project.jre-version}" compression="gzip">
 											<cutdirsmapper dirs="1" />
@@ -1788,7 +1789,7 @@
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/osx/dcraw" dest="${project.binaries}/osx/dcraw" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="https://evermeet.cx/ffmpeg/ffmpeg-9.0.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-intel.zip" dest="${project.basedir}/target/ffmpeg-macos-intel" />
@@ -2034,7 +2035,7 @@
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/osx/dcraw" dest="${project.binaries}/osx/dcraw" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="https://evermeet.cx/ffmpeg/ffmpeg-9.0.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-intel.zip" dest="${project.basedir}/target/ffmpeg-macos-intel" />
@@ -2282,7 +2283,7 @@
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/osx/dcraw" dest="${project.binaries}/osx/dcraw" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="https://www.osxexperts.net/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm"></unzip>
@@ -2532,7 +2533,7 @@
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/osx/dcraw" dest="${project.binaries}/osx/dcraw" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="https://www.osxexperts.net/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm"></unzip>
@@ -2789,7 +2790,7 @@
 
 										<get src="${project.binaries-base}/osx/flac" dest="${project.binaries}/osx/flac" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/mencoder" dest="${project.binaries}/osx/mencoder" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/mplayer" dest="${project.binaries}/osx/mplayer" usetimestamp="true" />
@@ -3034,7 +3035,7 @@
 
 										<get src="${project.binaries-base}/osx/flac" dest="${project.binaries}/osx/flac" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/mencoder" dest="${project.binaries}/osx/mencoder" usetimestamp="true" />
 										<get src="${project.binaries-base}/osx/mplayer" dest="${project.binaries}/osx/mplayer" usetimestamp="true" />
@@ -3983,7 +3984,7 @@
 											</fileset>
 										</copy>
 										<get src="${project.binaries-base}/linux/x86_64/tsMuxeR" dest="${project.basedir}/target/docker/app/linux/tsMuxeR" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_linux" dest="${project.basedir}/target/docker/app/linux/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_linux" dest="${project.basedir}/target/docker/app/linux/youtube-dl" usetimestamp="true" />
 									</target>
 								</configuration>
 							</execution>
@@ -4126,7 +4127,7 @@
 											</fileset>
 										</copy>
 										<get src="${project.binaries-base}/linux/x86_64/tsMuxeR" dest="${project.basedir}/target/docker/app/linux/tsMuxeR" usetimestamp="true" />
-										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_linux" dest="${project.basedir}/target/docker/app/linux/youtube-dl" usetimestamp="true" />
+										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp-version}/yt-dlp_musllinux" dest="${project.basedir}/target/docker/app/linux/youtube-dl" usetimestamp="true" />
 									</target>
 								</configuration>
 							</execution>

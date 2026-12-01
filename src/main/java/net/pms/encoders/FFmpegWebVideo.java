@@ -31,6 +31,7 @@ import net.pms.io.ProcessWrapper;
 import net.pms.io.ProcessWrapperImpl;
 import net.pms.media.MediaInfo;
 import net.pms.parsers.FFmpegParser;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.platform.PlatformUtils;
 import net.pms.renderers.OutputOverride;
 import net.pms.renderers.Renderer;
@@ -76,11 +77,16 @@ public class FFmpegWebVideo extends FFMpegVideo {
 	}
 
 	@Override
-	public synchronized ProcessWrapper launchTranscode(
+	public ProcessWrapper launchTranscode(
 		StoreItem resource,
 		MediaInfo media,
 		OutputParams params
 	) throws IOException {
+		return launchTranscode(resource, media, params, List.of());
+	}
+
+	synchronized ProcessWrapper launchTranscode(StoreItem resource, MediaInfo media, OutputParams params,
+		List<VideoSource> sources) throws IOException {
 		params.setMinBufferSize(params.getMinFileSize());
 		params.setSecondReadMinSize(100000);
 
@@ -174,13 +180,22 @@ public class FFmpegWebVideo extends FFMpegVideo {
 			customOptions.transferInputFileOptions(cmdList);
 		}
 
-		if (params.getTimeSeek() > 0) {
-			cmdList.add("-ss");
-			cmdList.add("" + (int) params.getTimeSeek());
+		if (sources.isEmpty()) {
+			addInput(cmdList, filename, params.getTimeSeek());
+		} else {
+			for (VideoSource source : sources) {
+				if (!source.headers().isEmpty()) {
+					StringBuilder headers = new StringBuilder();
+					source.headers().forEach((name, value) -> headers.append(name).append(": ").append(value).append("\r\n"));
+					cmdList.add("-headers");
+					cmdList.add(headers.toString());
+				}
+				addInput(cmdList, source.uri().toString(), params.getTimeSeek());
+			}
+			if (sources.size() == 2) {
+				cmdList.addAll(List.of("-map", "0:v:0", "-map", "1:a:0"));
+			}
 		}
-
-		cmdList.add("-i");
-		cmdList.add(filename);
 
 		cmdList.addAll(getVideoFilterOptions(resource, media, params, false));
 
@@ -269,6 +284,15 @@ public class FFmpegWebVideo extends FFMpegVideo {
 		}
 
 		return pw;
+	}
+
+	private static void addInput(List<String> command, String input, double seek) {
+		if (seek > 0) {
+			command.add("-ss");
+			command.add(Integer.toString((int) seek));
+		}
+		command.add("-i");
+		command.add(input);
 	}
 
 	@Override

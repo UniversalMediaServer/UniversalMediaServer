@@ -73,7 +73,7 @@ public class FeedItem extends StoreItem {
 
 	@Override
 	public long length() {
-		return length;
+		return isTranscoded() && isYouTubeVideo() ? TRANS_SIZE : length;
 	}
 
 	@Override

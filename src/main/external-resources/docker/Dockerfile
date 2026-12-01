@@ -4,6 +4,7 @@ LABEL org.opencontainers.image.title="Universal Media Server"
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update
 RUN apt-get install coreutils ffmpeg mediainfo iputils-ping mplayer fonts-dejavu -y
+COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
 
 WORKDIR /profile
 

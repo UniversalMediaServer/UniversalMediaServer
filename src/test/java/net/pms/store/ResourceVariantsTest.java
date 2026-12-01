@@ -33,6 +33,7 @@ import net.pms.configuration.UmsConfiguration;
 import net.pms.configuration.RendererConfiguration;
 import net.pms.encoders.EncodingFormat;
 import net.pms.encoders.ResourceVariantHls;
+import net.pms.formats.Format;
 import net.pms.media.video.MediaVideo;
 import net.pms.dlna.DidlHelper;
 import net.pms.formats.audio.FLAC;
@@ -44,6 +45,7 @@ import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.Result;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.StoreResourceHelper;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
+import net.pms.store.item.FeedItem;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.WebAudioStream;
 import net.pms.store.item.WebVideoStream;
@@ -145,6 +147,25 @@ class ResourceVariantsTest {
 			assertFalse(resource.hasAttribute("bitrate"));
 			assertTrue(resource.getTextContent().contains("/ums/media/"));
 		}
+	}
+
+	@Test
+	void transcodedYoutubeFeedHasAnUnknownLengthBeforePlayback() throws Exception {
+		var renderer = new Renderer((String) null) {
+			@Override
+			public boolean isChunkedTransfer() {
+				return true;
+			}
+		};
+		var item = new FeedItem(renderer, "A video", "https://www.youtube.com/shorts/example", null, new MediaInfo(), Format.VIDEO) {
+			@Override
+			public boolean isTranscoded() {
+				return true;
+			}
+		};
+		assertTrue(item.isValid());
+		assertEquals(StoreResource.TRANS_SIZE, item.length());
+		assertTrue(item.isChunkedTranscode(renderer));
 	}
 
 	@Test
