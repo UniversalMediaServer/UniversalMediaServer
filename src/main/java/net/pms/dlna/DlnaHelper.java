@@ -33,6 +33,7 @@ import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
 import net.pms.network.HTTPResource;
+import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.dlna.ORG_OP;
 import net.pms.renderers.Renderer;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
@@ -54,7 +55,7 @@ public class DlnaHelper {
 		// TODO: Determine renderer's correct localization value
 		int localizationValue = 1;
 		String dlnaOrgPnFlags = getDlnaOrgPnFlags(resource, localizationValue);
-		return (dlnaOrgPnFlags != null ? (dlnaOrgPnFlags + ";") : "") + getDlnaOrgOpFlags(resource) +
+		return (dlnaOrgPnFlags != null ? (dlnaOrgPnFlags + ";") : "") + getDlnaOrgOp(resource, resource.getDefaultRenderer()) +
 			";DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 	}
 
@@ -123,47 +124,24 @@ public class DlnaHelper {
 	 * The seek-by-byte fallback doesn't work well with transcoded files [2],
 	 * but it's better than disabling seeking (and pausing) altogether.
 	 *
-	 * @return String representation of the DLNA.ORG_OP flags
+	 * @return the supported DLNA transport operations
 	 */
-	protected static String getDlnaOrgOpFlags(StoreItem item) {
-		String dlnaOrgOpFlags = "01"; // seek by byte (exclusive)
-		final Renderer renderer = item.getDefaultRenderer();
+	public static ORG_OP getDlnaOrgOp(StoreItem item, Renderer renderer) {
+		boolean timeSeekable = renderer.isTranscodeSeekByTime() && item.isTranscoded() && item.isTimeSeekable();
+		boolean byteSeekable = !item.isChunkedTranscode(renderer) && !(timeSeekable && renderer.isTranscodeSeekByTimeExclusive());
+		ORG_OP operations = new ORG_OP();
+		operations.setHttpTimeSeekRangeHeaderAccepted(timeSeekable);
+		operations.setHttpRangeHeaderAccepted(byteSeekable);
+		return operations;
+	}
 
-		if (renderer.isTranscodeSeekByTime() && item.isTranscoded() && item.getTranscodingSettings().getEngine().isTimeSeekable()) {
-			/**
-			 * Some renderers - e.g. the PS3 and Panasonic TVs - behave
-			 * erratically when transcoding if we keep the default seek-by-byte
-			 * permission on when permitting seek-by-time.
-			 *
-			 * It's not clear if this is a bug in the DLNA libraries of these
-			 * renderers or a bug in UMS, but setting an option in the renderer
-			 * conf that disables seek-by-byte when we permit seek-by-time -
-			 * e.g.:
-			 *
-			 * SeekByTime = exclusive
-			 *
-			 * works around it.
-			 */
-
-			/**
-			 * TODO (e.g. in a beta release): set seek-by-time (exclusive) here
-			 * for *all* renderers: seek-by-byte isn't needed here (both the
-			 * renderer and the engine support seek-by-time) and may be buggy on
-			 * other renderers than the ones we currently handle.
-			 *
-			 * In the unlikely event that a renderer *requires* seek-by-both
-			 * here, it can opt in with (e.g.):
-			 *
-			 * SeekByTime = both
-			 */
-			if (renderer.isTranscodeSeekByTimeExclusive()) {
-				dlnaOrgOpFlags = "10"; // seek by time (exclusive)
-			} else {
-				dlnaOrgOpFlags = "11"; // seek by both
-			}
+	public static String getDlnaProtocolAdditionalInfo(StoreItem item, Renderer renderer, String profile) {
+		ORG_OP operations = getDlnaOrgOp(item, renderer);
+		String operationParam = operations.getParam();
+		if (profile != null) {
+			return profile + operationParam;
 		}
-
-		return "DLNA.ORG_OP=" + dlnaOrgOpFlags;
+		return operationParam.isEmpty() ? "*" : operations.toString();
 	}
 
 	/**
