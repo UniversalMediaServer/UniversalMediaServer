@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,7 @@ public class YoutubeParser {
 	private static final String DIRECT_FORMAT = "b[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https]";
 	private static final String TRANSCODE_FORMAT = "bv[height<=1080][protocol=https]+ba[protocol=https]/b[protocol=https]";
 	private static final List<String> MEDIA_HEADERS = List.of("User-Agent", "Accept", "Accept-Language", "Referer", "Origin");
+	private static final Duration MAX_AVAILABILITY_WAIT = Duration.ofSeconds(15);
 
 	public record VideoSource(URI uri, Map<String, String> headers) {
 	}
@@ -191,7 +193,15 @@ public class YoutubeParser {
 			}
 			for (String line : result.getOutput()) {
 				if (line.startsWith("{")) {
-					return parseResolvedSources(MAPPER.readTree(line));
+					JsonNode metadata = MAPPER.readTree(line);
+					List<VideoSource> sources = parseResolvedSources(metadata);
+					// yt-dlp honors available_at when downloading, but dumping JSON returns before then.
+					Duration delay = getAvailabilityDelay(metadata, Instant.now());
+					if (!delay.isZero()) {
+						LOGGER.debug("Waiting {} ms for YouTube media availability", delay.toMillis());
+						Thread.sleep(delay);
+					}
+					return sources;
 				}
 			}
 			throw new IOException("yt-dlp did not return YouTube stream metadata");
@@ -199,6 +209,25 @@ public class YoutubeParser {
 			Thread.currentThread().interrupt();
 			throw new IOException("YouTube stream resolution was interrupted", e);
 		}
+	}
+
+	static Duration getAvailabilityDelay(JsonNode metadata, Instant now) throws IOException {
+		JsonNode formats = metadata.path("requested_formats");
+		long availableAt = 0;
+		if (formats.isArray()) {
+			for (JsonNode format : formats) {
+				availableAt = Math.max(availableAt, format.path("available_at").asLong());
+			}
+		} else {
+			availableAt = metadata.path("available_at").asLong();
+		}
+		if (availableAt <= now.getEpochSecond()) {
+			return Duration.ZERO;
+		}
+		if (availableAt > now.plus(MAX_AVAILABILITY_WAIT).getEpochSecond()) {
+			throw new IOException("YouTube media is not available within " + MAX_AVAILABILITY_WAIT.toSeconds() + " seconds");
+		}
+		return Duration.between(now, Instant.ofEpochSecond(availableAt));
 	}
 
 	static List<VideoSource> parseResolvedSources(JsonNode metadata) throws IOException {

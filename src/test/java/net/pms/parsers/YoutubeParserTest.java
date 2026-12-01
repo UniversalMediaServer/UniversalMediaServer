@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +80,29 @@ class YoutubeParserTest {
 			{"url":"https://sample.googlevideo.com.example/videoplayback"}
 			""");
 		assertThrows(IOException.class, () -> YoutubeParser.parseResolvedSources(invalid));
+	}
+
+	@Test
+	void waitsForBothSelectedTracks() throws Exception {
+		var metadata = mapper.readTree("""
+			{"requested_formats":[{"available_at":1004},{"available_at":1007}],
+			 "formats":[{"available_at":1100}]}
+			""");
+		var now = Instant.ofEpochSecond(1002, 500_000_000);
+		assertEquals(Duration.ofMillis(4500), YoutubeParser.getAvailabilityDelay(metadata, now));
+	}
+
+	@Test
+	void waitsOnlyForACombinedStreamWithFutureAvailability() throws Exception {
+		var metadata = mapper.readTree("{\"available_at\":1004}");
+		assertEquals(Duration.ofSeconds(2), YoutubeParser.getAvailabilityDelay(metadata, Instant.ofEpochSecond(1002)));
+		assertEquals(Duration.ZERO, YoutubeParser.getAvailabilityDelay(metadata, Instant.ofEpochSecond(1004)));
+		assertEquals(Duration.ZERO, YoutubeParser.getAvailabilityDelay(mapper.createObjectNode(), Instant.ofEpochSecond(1002)));
+	}
+
+	@Test
+	void rejectsAvailabilityTooFarInTheFuture() throws Exception {
+		var metadata = mapper.readTree("{\"available_at\":1100}");
+		assertThrows(IOException.class, () -> YoutubeParser.getAvailabilityDelay(metadata, Instant.ofEpochSecond(1002)));
 	}
 }
