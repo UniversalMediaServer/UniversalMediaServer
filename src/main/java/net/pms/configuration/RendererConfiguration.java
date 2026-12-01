@@ -111,6 +111,7 @@ public class RendererConfiguration extends BaseConfiguration {
 	private static final String KEY_RENDERER_ICON = "RendererIcon";
 	private static final String KEY_RENDERER_ICON_OVERLAYS = "RendererIconOverlays";
 	private static final String KEY_RENDERER_NAME = "RendererName";
+	private static final String KEY_USE_RENDERER_PROFILE_FOR_BROWSING = "UseRendererProfileForBrowsing";
 	private static final String KEY_RESCALE_BY_RENDERER = "RescaleByRenderer";
 	private static final String KEY_SEEK_BY_TIME = "SeekByTime";
 	private static final String KEY_NEED_ALBUM_ART_HACK = "NeedAlbumArtHack";
@@ -194,6 +195,14 @@ public class RendererConfiguration extends BaseConfiguration {
 
 	public boolean isUpnpSearchCapsEnabled() {
 		return getBoolean(KEY_UPNP_ENABLE_SEARCHCAPS, true);
+	}
+
+	/**
+	 * Whether a matching Browse request describes playback on this device.
+	 * Controllers that also have a renderer profile can browse a neutral catalog instead.
+	 */
+	public boolean useRendererProfileForBrowsing() {
+		return getBoolean(KEY_USE_RENDERER_PROFILE_FOR_BROWSING, true);
 	}
 
 	public boolean isLoaded() {

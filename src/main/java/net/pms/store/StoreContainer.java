@@ -28,6 +28,8 @@ import net.pms.media.MediaInfo;
 import net.pms.media.audio.metadata.AlbumMetadata;
 import net.pms.network.HTTPResource;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
+import net.pms.renderers.devices.MediaScannerDevice;
 import net.pms.store.item.WebStream;
 import net.pms.store.container.CodeEnter;
 import net.pms.store.container.FileTranscodeVirtualFolder;
@@ -122,8 +124,9 @@ public class StoreContainer extends StoreResource {
 		}
 
 		if (child instanceof StoreItem storeItem) {
-			if (child instanceof WebStream webStream) {
-				// Probing a web stream like youtube item can take half a minute.
+			if (child instanceof WebStream webStream && (renderer instanceof ControlPoint || renderer instanceof MediaScannerDevice)) {
+				// The shared catalog can be filled asynchronously. A device-specific tree needs
+				// the source metadata before choosing the format advertised in its Browse response.
 				webStream.resolveInBackground();
 			} else {
 				child.resolve();
@@ -189,6 +192,9 @@ public class StoreContainer extends StoreResource {
 
 						// Try to determine a engine to use for transcoding.
 						TranscodingSettings transcodingSettings = null;
+						if (renderer instanceof ControlPoint) {
+							item.setTranscodingSettings(null);
+						}
 
 						// First, try to match an engine from recently played
 						// folder or based on the name of the LibraryResource
@@ -245,7 +251,7 @@ public class StoreContainer extends StoreResource {
 							if (renderer.getUmsConfiguration().isDynamicPls() && !item.isFolder() && renderer != null && !renderer.isNoDynPlsFolder()) {
 								addDynamicPls(item);
 							}
-						} else if (!item.getFormat().isCompatible(item, renderer) && !item.isFolder()) {
+						} else if (!(renderer instanceof ControlPoint) && !item.getFormat().isCompatible(item, renderer) && !item.isFolder()) {
 							LOGGER.trace("Ignoring file \"{}\" because it is not compatible with renderer \"{}\"", item.getName(), renderer.getRendererName());
 							children.remove(item);
 							return;

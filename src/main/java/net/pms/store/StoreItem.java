@@ -58,6 +58,7 @@ import net.pms.network.HTTPResource;
 import net.pms.network.mediaserver.MediaServerRequest;
 import net.pms.parsers.Parser;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
 import net.pms.renderers.devices.MediaScannerDevice;
 import net.pms.store.container.ChapterFileTranscodeVirtualFolder;
 import net.pms.store.item.DVDISOTitle;
@@ -451,7 +452,7 @@ public abstract class StoreItem extends StoreResource {
 	 * @return An TranscodingSettings if transcoding or null if streaming
 	 */
 	public TranscodingSettings resolveTranscodingSettings() {
-		if (renderer instanceof MediaScannerDevice) {
+		if (renderer instanceof MediaScannerDevice || renderer instanceof ControlPoint) {
 			return null;
 		}
 
