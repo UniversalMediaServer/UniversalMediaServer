@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import net.pms.encoders.Engine;
 import net.pms.encoders.HlsHelper;
+import net.pms.encoders.ResourceVariantHls;
 import net.pms.encoders.ResourceVariantTranscoder;
 import net.pms.encoders.TranscodingSettings;
 import net.pms.io.SizeLimitInputStream;
@@ -118,7 +119,17 @@ public final class ResourceVariantItem extends StoreItem implements IcyMetadataS
 
 	@Override
 	public InputStream getInputStream() throws IOException {
+		if (variant.isHls()) {
+			throw new IOException("HLS must be requested as a playlist or segment");
+		}
 		return variant.isConverted() ? ResourceVariantTranscoder.open(this, engine, variant) : source.getInputStream();
+	}
+
+	public InputStream getHlsSegmentInputStream(ResourceVariantHls.Segment segment) throws IOException {
+		if (!variant.isHls() || segment == null) {
+			throw new IOException("Not a fixed HLS segment");
+		}
+		return ResourceVariantTranscoder.open(this, engine, variant, segment);
 	}
 
 	@Override

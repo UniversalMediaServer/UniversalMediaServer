@@ -93,6 +93,10 @@ public class TranscodingSettings {
 					matchedMimeType = HTTPResource.AUDIO_WAV_TYPEMIME;
 				} else if (getEncodingFormat().isTranscodeToMP3()) {
 					matchedMimeType = HTTPResource.AUDIO_MP3_TYPEMIME;
+				} else if (getEncodingFormat().isTranscodeToOGG()) {
+					matchedMimeType = HTTPResource.AUDIO_OGA_TYPEMIME;
+				} else if (getEncodingFormat().isTranscodeToFLAC()) {
+					matchedMimeType = HTTPResource.AUDIO_FLAC_TYPEMIME;
 				} else {
 					// Default audio transcoding mime type
 					matchedMimeType = HTTPResource.AUDIO_LPCM_TYPEMIME;

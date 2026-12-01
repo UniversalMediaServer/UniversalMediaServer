@@ -19,14 +19,22 @@ package net.pms.store;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import net.pms.configuration.RendererConfiguration;
+import net.pms.configuration.RendererConfigurations;
+import net.pms.encoders.EncodingFormat;
 import net.pms.encoders.Engine;
 import net.pms.encoders.EngineFactory;
 import net.pms.encoders.EngineId;
+import net.pms.encoders.ResourceVariantHls;
 import net.pms.encoders.ResourceVariantTranscoder;
 import net.pms.encoders.StandardEngineId;
 import net.pms.media.MediaInfo;
+import net.pms.media.audio.MediaAudio;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.didl_lite.Res;
+import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
 import net.pms.store.item.RealFile;
@@ -74,15 +82,40 @@ public final class ResourceVariants {
 		MediaInfo media = item.getMediaInfo();
 		if (media != null && media.isMediaParsed() && !item.getDefaultRenderer().getUmsConfiguration().isDisableTranscoding()) {
 			Engine engine = engineFor(item);
-			for (ResourceVariant variant : ResourceVariant.values()) {
-				if (variant.isConverted() && variant.isVideo() == media.isVideo() &&
-					(media.isVideo() || media.isAudio()) && ResourceVariantTranscoder.supports(engine, variant)) {
-					variants.add(variant);
+			if (engine != null) {
+				List<RendererConfiguration> profiles = RendererConfigurations.getEnabledRenderersConfigurations();
+				if (RendererConfigurations.getDefaultConf() != null) {
+					profiles.add(RendererConfigurations.getDefaultConf());
+				}
+				profiles.addAll(ConnectedRenderers.getConnectedRenderers());
+				for (ResourceVariant variant : requestedVariants(profiles)) {
+					if (variant.isVideo() == media.isVideo() && (media.isVideo() || media.isAudio()) &&
+						(!variant.isHls() || ResourceVariantHls.supports(item)) && ResourceVariantTranscoder.supports(engine, variant)) {
+						variants.add(variant);
+					}
 				}
 			}
 		}
 		variants.add(ResourceVariant.AUTO);
 		return List.copyOf(variants);
+	}
+
+	/**
+	 * Profiles contribute output descriptions, never a playback renderer or its mutable settings.
+	 */
+	static EnumSet<ResourceVariant> requestedVariants(Collection<? extends RendererConfiguration> profiles) {
+		EnumSet<ResourceVariant> variants = EnumSet.of(ResourceVariant.MP3, ResourceVariant.WAV, ResourceVariant.LPCM,
+			ResourceVariant.OGG, ResourceVariant.FLAC,
+			ResourceVariant.H264_AAC_TS, ResourceVariant.H264_AC3_TS, ResourceVariant.MPEG2_AC3_PS);
+		for (RendererConfiguration profile : profiles) {
+			for (EncodingFormat format : profile.getTranscodingFormats()) {
+				ResourceVariant variant = ResourceVariant.fromEncodingFormat(format);
+				if (variant != null) {
+					variants.add(variant);
+				}
+			}
+		}
+		return variants;
 	}
 
 	private static Engine engineFor(StoreItem source) {
@@ -124,8 +157,18 @@ public final class ResourceVariants {
 					res.setSize(length);
 				}
 			} else if (variant.isConverted() && (!variant.isVideo() || media != null && media.hasAudio())) {
-				res.setSampleFrequency(48000);
-				res.setNrAudioChannels(2);
+				if (variant == ResourceVariant.FLAC) {
+					MediaAudio audio = media != null ? media.getDefaultAudioTrack() : null;
+					if (audio != null && audio.getSampleRate() > 0) {
+						res.setSampleFrequency(audio.getSampleRate());
+					}
+					if (audio != null && audio.getNumberOfChannels() > 0) {
+						res.setNrAudioChannels(audio.getNumberOfChannels());
+					}
+				} else {
+					res.setSampleFrequency(48000);
+					res.setNrAudioChannels(2);
+				}
 			}
 			result.add(res);
 		}

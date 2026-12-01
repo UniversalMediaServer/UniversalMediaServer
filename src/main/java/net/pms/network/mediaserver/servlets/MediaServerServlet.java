@@ -39,6 +39,7 @@ import net.pms.dlna.DLNAImageProfile;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.dlna.protocolinfo.PanasonicDmpProfiles;
 import net.pms.encoders.HlsHelper;
+import net.pms.encoders.ResourceVariantHls;
 import net.pms.encoders.ImageEngine;
 import net.pms.formats.Format;
 import net.pms.formats.v2.SubtitleType;
@@ -213,7 +214,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 								return;
 							}
 							try {
-								sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant));
+								sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant),
+									mediaServerRequest.getOptionalPath().split("/", 3)[2]);
 							} catch (IllegalArgumentException e) {
 								respondNotFound(req, resp);
 							} catch (IOException e) {
@@ -369,6 +371,15 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 	 */
 	static void sendVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer, ResourceVariantItem item)
 		throws IOException {
+		sendVariantResponse(req, resp, renderer, item, "stream." + item.getVariant().getExtension());
+	}
+
+	static void sendVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		ResourceVariantItem item, String filename) throws IOException {
+		if (item.getVariant().isHls()) {
+			sendHlsVariantResponse(req, resp, renderer, item, filename);
+			return;
+		}
 		boolean original = item.getVariant() == ResourceVariant.ORIGINAL;
 		long length = original && !item.isUnboundedLiveStream() && item.length() != StoreResource.TRANS_SIZE ? item.length() : -1;
 		boolean seekable = length >= 0;
@@ -423,6 +434,35 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		sendResponse(req, resp, renderer, status, input, contentLength, true, new StartStopListener(req.getRemoteAddr(), item));
 	}
 
+	private static void sendHlsVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		ResourceVariantItem item, String filename) throws IOException {
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		resp.setHeader("Accept-Ranges", "none");
+		if (req.getHeader("getcontentfeatures.dlna.org") != null) {
+			resp.setHeader("ContentFeatures.DLNA.ORG", "DLNA.ORG_OP=00;DLNA.ORG_CI=1");
+		}
+		if (!filename.contains("/") && filename.endsWith(".m3u8")) {
+			respond(req, resp, ResourceVariantHls.playlist(item), 200, item.getMimeType());
+			return;
+		}
+		ResourceVariantHls.Segment segment = ResourceVariantHls.segment(item, filename);
+		if (segment == null) {
+			respondNotFound(req, resp);
+			return;
+		}
+		resp.setContentType("video/mp2t");
+		resp.setStatus(200);
+		if (HEAD.equalsIgnoreCase(req.getMethod())) {
+			resp.flushBuffer();
+			return;
+		}
+		InputStream input = item.getHlsSegmentInputStream(segment);
+		sendResponse(req, resp, renderer, 200, input, -1, true, new StartStopListener(req.getRemoteAddr(), item));
+	}
+
 	private static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource,
 		String filename) throws IOException {
 		// Request to retrieve a file
@@ -435,8 +475,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			int status = (range.getStart() != 0 || range.getEnd() != 0) ? 206 : 200;
 			StartStopListener startStopListener = null;
 			InputStream inputStream = null;
-			long cLoverride = -2; // 0 and above are valid Content-Length
-									 // values, -1 means omit
+			long cLoverride = -2; // Nonnegative values set Content-Length; -1 omits it.
 
 			if (req.getHeader("transfermode.dlna.org") != null) {
 				resp.setHeader("TransferMode.DLNA.ORG", req.getHeader("transfermode.dlna.org"));

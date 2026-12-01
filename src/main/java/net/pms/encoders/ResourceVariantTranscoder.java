@@ -41,7 +41,10 @@ import org.slf4j.LoggerFactory;
 public final class ResourceVariantTranscoder {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ResourceVariantTranscoder.class);
-	private static final ConcurrentHashMap<Executable, Set<String>> ENCODERS = new ConcurrentHashMap<>();
+	private static final ConcurrentHashMap<Executable, Capabilities> CAPABILITIES = new ConcurrentHashMap<>();
+
+	private record Capabilities(Set<String> encoders, Set<String> muxers) {
+	}
 
 	private record Executable(String path, long modified, long size) {
 	}
@@ -57,22 +60,27 @@ public final class ResourceVariantTranscoder {
 		try {
 			Path path = Path.of(engine.getExecutable());
 			Executable executable = new Executable(path.toString(), Files.getLastModifiedTime(path).toMillis(), Files.size(path));
-			Set<String> encoders = ENCODERS.computeIfAbsent(executable, ResourceVariantTranscoder::readEncoders);
-			return encoders.contains(variant.getAudioEncoder()) && (!variant.isVideo() || encoders.contains(variant.getVideoEncoder()));
+			Capabilities capabilities = CAPABILITIES.computeIfAbsent(executable, ResourceVariantTranscoder::readCapabilities);
+			return capabilities.muxers().contains(variant.getMuxer()) && capabilities.encoders().contains(variant.getAudioEncoder()) &&
+				(!variant.isVideo() || capabilities.encoders().contains(variant.getVideoEncoder()));
 		} catch (IOException e) {
 			LOGGER.debug("Cannot inspect FFmpeg encoders: {}", e.getMessage());
 			return false;
 		}
 	}
 
-	private static Set<String> readEncoders(Executable executable) {
+	private static Capabilities readCapabilities(Executable executable) {
+		return new Capabilities(readFormats(executable, "-encoders", "[VAS][A-Z.]{5}"), readFormats(executable, "-muxers", "E"));
+	}
+
+	private static Set<String> readFormats(Executable executable, String option, String flags) {
 		try {
-			var result = SimpleProcessWrapper.runProcessListOutput(5000, 1000, executable.path(), "-hide_banner", "-encoders");
+			var result = SimpleProcessWrapper.runProcessListOutput(5000, 1000, executable.path(), "-hide_banner", option);
 			if (result.getExitCode() == 0) {
 				Set<String> encoders = new HashSet<>();
 				for (String line : result.getOutput()) {
 					String[] fields = line.trim().split("\\s+", 3);
-					if (fields.length > 1 && fields[0].matches("[VAS][A-Z.]{5}") && !"=".equals(fields[1])) {
+					if (fields.length > 1 && fields[0].matches(flags) && !"=".equals(fields[1])) {
 						encoders.add(fields[1]);
 					}
 				}
@@ -85,20 +93,33 @@ public final class ResourceVariantTranscoder {
 	}
 
 	public static List<String> command(String executable, StoreItem source, ResourceVariant variant) {
-		List<String> command = new ArrayList<>(List.of(
-			executable, "-nostdin", "-hide_banner", "-loglevel", "warning", "-i", source.getFileName()
-		));
+		return command(executable, source, variant, null);
+	}
+
+	public static List<String> command(String executable, StoreItem source, ResourceVariant variant, ResourceVariantHls.Segment segment) {
+		List<String> command = new ArrayList<>(List.of(executable, "-nostdin", "-hide_banner", "-loglevel", "warning"));
+		if (segment != null) {
+			command.addAll(List.of("-ss", Double.toString(segment.start())));
+		}
+		command.addAll(List.of("-i", source.getFileName()));
+		if (segment != null) {
+			command.addAll(List.of("-t", Double.toString(segment.duration())));
+		}
 		command.addAll(variant.getOutputOptions());
 		return List.copyOf(command);
 	}
 
 	public static InputStream open(StoreItem item, Engine engine, ResourceVariant variant) throws IOException {
+		return open(item, engine, variant, null);
+	}
+
+	public static InputStream open(StoreItem item, Engine engine, ResourceVariant variant, ResourceVariantHls.Segment segment) throws IOException {
 		OutputParams params = new OutputParams(item.getDefaultRenderer().getUmsConfiguration());
 		params.setMediaRenderer(item.getDefaultRenderer());
 		params.setWaitBeforeStart(0);
 		params.setMinBufferSize(0);
 		params.setMaxBufferSize(16);
-		ProcessWrapperImpl process = new ProcessWrapperImpl(command(engine.getExecutable(), item, variant).toArray(String[]::new), params);
+		ProcessWrapperImpl process = new ProcessWrapperImpl(command(engine.getExecutable(), item, variant, segment).toArray(String[]::new), params);
 		process.runInNewThread();
 		try {
 			InputStream input = null;

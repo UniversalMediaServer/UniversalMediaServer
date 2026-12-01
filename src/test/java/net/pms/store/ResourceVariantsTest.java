@@ -30,6 +30,10 @@ import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
+import net.pms.configuration.RendererConfiguration;
+import net.pms.encoders.EncodingFormat;
+import net.pms.encoders.ResourceVariantHls;
+import net.pms.media.video.MediaVideo;
 import net.pms.dlna.DidlHelper;
 import net.pms.formats.audio.FLAC;
 import net.pms.image.ImageInfo;
@@ -154,6 +158,70 @@ class ResourceVariantsTest {
 		var deviceSource = new RealFile(new Renderer((String) null), new File("song.flac"));
 		deviceSource.setFormat(new FLAC());
 		assertFalse(ResourceVariants.appliesTo(deviceSource));
+	}
+
+	@Test
+	void everyRecognizedRendererOutputHasAFixedRepresentation() {
+		for (EncodingFormat format : EncodingFormat.AUDIO.values()) {
+			assertTrue(ResourceVariant.fromEncodingFormat(format).isConverted(), format.toString());
+		}
+		for (EncodingFormat format : EncodingFormat.VIDEO.values()) {
+			assertTrue(ResourceVariant.fromEncodingFormat(format).isConverted(), format.toString());
+		}
+		assertEquals(ResourceVariant.H264_AAC_HLS,
+			ResourceVariant.fromEncodingFormat(EncodingFormat.VIDEO.get("HLS-MPEGTS-H264-AAC")));
+		assertEquals(ResourceVariant.H264_AC3_HLS,
+			ResourceVariant.fromEncodingFormat(EncodingFormat.VIDEO.get("HLS-MPEGTS-H264-AC3")));
+		assertNull(ResourceVariant.fromEncodingFormat(new EncodingFormat("unknown", "custom", "custom")));
+	}
+
+	@Test
+	void configuredTargetsAreMergedDeduplicatedAndRefreshed() {
+		RendererConfiguration first = new RendererConfiguration();
+		RendererConfiguration second = new RendererConfiguration();
+		first.getConfiguration().setProperty("TranscodeVideo", "MP4-H265-AC3,WMV,WMV");
+		second.getConfiguration().setProperty("TranscodeVideo", "HLS-MPEGTS-H264-AAC,HLS-MPEGTS-H264-AC3,WMV");
+		first.getConfiguration().setProperty("TranscodeAudio", "OGG");
+		second.getConfiguration().setProperty("TranscodeAudio", "FLAC");
+		var requested = ResourceVariants.requestedVariants(List.of(first, second));
+		assertTrue(requested.containsAll(List.of(ResourceVariant.H265_AC3_MP4, ResourceVariant.WMV,
+			ResourceVariant.H264_AAC_HLS, ResourceVariant.H264_AC3_HLS, ResourceVariant.OGG, ResourceVariant.FLAC)));
+		assertEquals(1, requested.stream().filter(variant -> variant == ResourceVariant.WMV).count());
+		first.getConfiguration().setProperty("TranscodeVideo", "MP4-H264-AAC");
+		second.getConfiguration().setProperty("TranscodeVideo", "MPEGTS-H265-AAC");
+		requested = ResourceVariants.requestedVariants(List.of(first, second));
+		assertTrue(requested.contains(ResourceVariant.H264_AAC_MP4));
+		assertTrue(requested.contains(ResourceVariant.H265_AAC_TS));
+		assertFalse(requested.contains(ResourceVariant.WMV));
+		assertFalse(requested.contains(ResourceVariant.H264_AAC_HLS));
+	}
+
+	@Test
+	void fixedHlsCoversTheWholeDurationAndRejectsInvalidSegments() {
+		source.getMediaInfo().addVideoTrack(new MediaVideo());
+		source.getMediaInfo().setDuration(12.5);
+		String playlist = ResourceVariantHls.playlist(source);
+		assertTrue(playlist.contains("#EXTINF:6.000000,\nsegment-0.ts"));
+		assertTrue(playlist.contains("#EXTINF:6.000000,\nsegment-1.ts"));
+		assertTrue(playlist.contains("#EXTINF:0.500000,\nsegment-2.ts"));
+		assertTrue(playlist.endsWith("#EXT-X-ENDLIST\n"));
+		assertEquals(new ResourceVariantHls.Segment(12, 0.5), ResourceVariantHls.segment(source, "segment-2.ts"));
+		assertNull(ResourceVariantHls.segment(source, "segment-3.ts"));
+		assertNull(ResourceVariantHls.segment(source, "segment--1.ts"));
+		assertNull(ResourceVariantHls.segment(source, "../segment-0.ts"));
+		assertNull(ResourceVariantHls.segment(source, "segment-999999999999999.ts"));
+		source.getMediaInfo().setDuration(Double.POSITIVE_INFINITY);
+		assertFalse(ResourceVariantHls.supports(source));
+		source.getMediaInfo().setDuration(0D);
+		assertFalse(ResourceVariantHls.supports(source));
+	}
+
+	@Test
+	void flacDoesNotResampleOrDownmixTheSource() {
+		List<String> options = ResourceVariant.FLAC.getOutputOptions();
+		assertFalse(options.contains("-ar"));
+		assertFalse(options.contains("-ac"));
+		assertTrue(options.contains("flac"));
 	}
 
 	@Test

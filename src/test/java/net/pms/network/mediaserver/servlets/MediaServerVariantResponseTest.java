@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -38,6 +39,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.formats.audio.MP3;
+import net.pms.media.MediaInfo;
+import net.pms.media.video.MediaVideo;
 import net.pms.renderers.Renderer;
 import net.pms.store.ResourceVariant;
 import net.pms.store.item.RealFile;
@@ -92,7 +95,8 @@ class MediaServerVariantResponseTest {
 			@Override
 			protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
 				ResourceVariantItem item = new ResourceVariantItem(source, renderer, variant, null);
-				MediaServerServlet.sendVariantResponse(request, response, renderer, item);
+				String filename = request.getRequestURI().substring(1);
+				MediaServerServlet.sendVariantResponse(request, response, renderer, item, filename);
 			}
 		});
 		holder.setAsyncSupported(true);
@@ -171,4 +175,26 @@ class MediaServerVariantResponseTest {
 		assertEquals(0, response.body().length);
 		assertEquals(0, opens.get());
 	}
+	@Test
+	void hlsPlaylistAndSegmentHeadsNeverStartAnEncoder() throws Exception {
+		MediaInfo media = new MediaInfo();
+		media.addVideoTrack(new MediaVideo());
+		media.setDuration(12.5);
+		source.setMediaInfo(media);
+		variant = ResourceVariant.H264_AAC_HLS;
+		uri = uri.resolve("/stream.m3u8");
+		var response = request("GET");
+		assertEquals(200, response.statusCode());
+		assertEquals("application/vnd.apple.mpegurl", response.headers().firstValue("Content-Type").orElseThrow());
+		assertTrue(new String(response.body(), StandardCharsets.UTF_8).contains("segment-2.ts"));
+		uri = uri.resolve("/segment-2.ts");
+		response = request("HEAD");
+		assertEquals(200, response.statusCode());
+		assertEquals("video/mp2t", response.headers().firstValue("Content-Type").orElseThrow());
+		assertEquals(0, response.body().length);
+		uri = uri.resolve("/segment-3.ts");
+		assertEquals(404, request("GET").statusCode());
+		assertEquals(0, opens.get());
+	}
+
 }

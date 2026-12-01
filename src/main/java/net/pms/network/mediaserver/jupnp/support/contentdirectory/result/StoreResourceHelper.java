@@ -598,6 +598,10 @@ public class StoreResourceHelper {
 							transcodedExtension = "_transcoded_to.mp3";
 						} else if (encodingFormat.isTranscodeToWAV()) {
 							transcodedExtension = "_transcoded_to.wav";
+						} else if (encodingFormat.isTranscodeToOGG()) {
+							transcodedExtension = "_transcoded_to.ogg";
+						} else if (encodingFormat.isTranscodeToFLAC()) {
+							transcodedExtension = "_transcoded_to.flac";
 						} else {
 							transcodedExtension = "_transcoded_to.pcm";
 						}
