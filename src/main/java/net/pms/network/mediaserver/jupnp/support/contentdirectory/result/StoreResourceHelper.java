@@ -408,6 +408,7 @@ public class StoreResourceHelper {
 
 		if (mediaType != MediaType.IMAGE) {
 			boolean variants = ResourceVariants.appliesTo(item);
+			boolean directYouTube = item.isDirectYouTubeVideo();
 			int indexCount = variants ? 0 : 1;
 			if (!variants && renderer.isDLNALocalizationRequired()) {
 				indexCount = DlnaHelper.getDlnaLocalesCount();
@@ -417,8 +418,8 @@ public class StoreResourceHelper {
 				Res res = new Res();
 				DlnaProtocolInfo protocolInfo = new DlnaProtocolInfo();
 				protocolInfo.setProtocol(Protocol.HTTP_GET);
-				protocolInfo.setContentFormat(item.getRendererMimeType());
-				if (renderer.isSendDLNAOrgFlags()) {
+				protocolInfo.setContentFormat(directYouTube ? HTTPResource.MP4_TYPEMIME : item.getRendererMimeType());
+				if (!directYouTube && renderer.isSendDLNAOrgFlags()) {
 					String additionalInfo = DlnaHelper.getDlnaAdditionalInfo(item, localizationValue);
 					protocolInfo.setAdditionalInfo(additionalInfo);
 				}
@@ -434,7 +435,11 @@ public class StoreResourceHelper {
 					res.getDependentProperties().add(new Res.ImportUri(URI.create(url)));
 				}
 
-				if (format != null && format.isVideo() && mediaInfo != null && mediaInfo.isMediaParsed()) {
+				if (directYouTube) {
+					if (mediaInfo != null && mediaInfo.getDurationInSeconds() > 0) {
+						res.setDuration(mediaInfo.getDurationString());
+					}
+				} else if (format != null && format.isVideo() && mediaInfo != null && mediaInfo.isMediaParsed()) {
 					MediaVideo defaultVideoTrack = mediaInfo.getDefaultVideoTrack();
 					MediaAudio defaultAudioTrack = mediaInfo.getDefaultAudioTrack();
 					long transcodedSize = renderer.getTranscodedSize();
@@ -616,7 +621,7 @@ public class StoreResourceHelper {
 				for (Res res : ResourceVariants.resources(item)) {
 					result.addResource(res);
 				}
-			} else {
+			} else if (!directYouTube) {
 				addHlsResource(item, result, renderer, mediaInfo);
 			}
 

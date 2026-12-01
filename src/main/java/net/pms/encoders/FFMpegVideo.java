@@ -56,6 +56,8 @@ import net.pms.util.CodecUtil;
 import net.pms.util.ExecutableErrorType;
 import net.pms.util.ExecutableInfo;
 import net.pms.util.ExecutableInfo.ExecutableInfoBuilder;
+import net.pms.util.ExternalProgramInfo;
+
 import net.pms.util.FFmpegExecutableInfo.FFmpegExecutableInfoBuilder;
 import net.pms.util.InputFile;
 import net.pms.util.PlayerUtil;
@@ -112,7 +114,11 @@ public class FFMpegVideo extends Engine {
 
 	// Not to be instantiated by anything but PlayerFactory
 	FFMpegVideo() {
-		super(CONFIGURATION.getFFmpegPaths());
+		this(CONFIGURATION.getFFmpegPaths());
+	}
+
+	FFMpegVideo(ExternalProgramInfo programInfo) {
+		super(programInfo);
 	}
 
 	/**

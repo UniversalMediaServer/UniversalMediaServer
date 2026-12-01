@@ -20,15 +20,20 @@ import com.sun.jna.Platform;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import net.pms.configuration.UmsConfiguration;
+import net.pms.Messages;
+import net.pms.configuration.ConfigurableProgramPaths;
 import net.pms.io.IPipeProcess;
 import net.pms.io.OutputParams;
 import net.pms.io.ProcessWrapper;
 import net.pms.io.ProcessWrapperImpl;
+import net.pms.io.SimpleProcessWrapper;
 import net.pms.media.MediaInfo;
 import net.pms.platform.PlatformUtils;
 import net.pms.store.StoreItem;
+import net.pms.util.ExecutableErrorType;
+import net.pms.util.ExecutableInfo;
 import net.pms.util.PlayerUtil;
+import net.pms.util.Version;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,11 +42,12 @@ public class YoutubeDl extends FFMpegVideo {
 	private static final Logger LOGGER = LoggerFactory.getLogger(YoutubeDl.class);
 
 	public static final EngineId ID = StandardEngineId.YOUTUBE_DL;
-	public static final String KEY_FFMPEG_WEB_EXECUTABLE_TYPE = "ffmpeg_web_executable_type";
+	public static final String KEY_YOUTUBE_DL_EXECUTABLE_TYPE = "youtubedl_executable_type";
 	public static final String NAME = "youtube-dl";
 
 	// Not to be instantiated by anything but PlayerFactory
 	YoutubeDl() {
+		super(CONFIGURATION.getYoutubeDlPaths());
 	}
 
 	@Override
@@ -51,7 +57,31 @@ public class YoutubeDl extends FFMpegVideo {
 
 	@Override
 	public String getExecutableTypeKey() {
-		return KEY_FFMPEG_WEB_EXECUTABLE_TYPE;
+		return KEY_YOUTUBE_DL_EXECUTABLE_TYPE;
+	}
+
+	@Override
+	public String getConfigurablePathKey() {
+		return ConfigurableProgramPaths.KEY_YOUTUBEDL_PATH;
+	}
+
+	@Override
+	public ExecutableInfo testExecutable(ExecutableInfo executableInfo) {
+		ExecutableInfo checked = testExecutableFile(executableInfo);
+		if (Boolean.FALSE.equals(checked.getAvailable())) {
+			return checked;
+		}
+		var result = checked.modify();
+		try {
+			var output = SimpleProcessWrapper.runProcessListOutput(10000, 1000, checked.getPath().toString(), "--version");
+			if (output.getError() == null && output.getExitCode() == 0 && !output.getOutput().isEmpty()) {
+				return result.available(true).version(new Version(output.getOutput().getFirst().trim())).build();
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		return result.available(false).errorType(ExecutableErrorType.GENERAL)
+			.errorText(String.format(Messages.getString("TranscodingEngineXNotAvailable"), this)).build();
 	}
 
 	@Override
@@ -72,15 +102,17 @@ public class YoutubeDl extends FFMpegVideo {
 	) throws IOException {
 		params.setMinBufferSize(params.getMinFileSize());
 		params.setSecondReadMinSize(100000);
-		// Use device-specific conf
-		UmsConfiguration configuration = params.getMediaRenderer().getUmsConfiguration();
+		String executable = getExecutable();
+		if (executable == null) {
+			throw new IOException("No youtube-dl executable is configured");
+		}
 		String filename = resource.getFileName();
 		setAudioAndSubs(resource, params);
 
 		// Build the command line
 		List<String> cmdList = new ArrayList<>();
 
-		cmdList.add(configuration.getYoutubeDlPath());
+		cmdList.add(executable);
 
 		if (params.getTimeSeek() > 0) {
 			cmdList.add("-ss");

@@ -1,10 +1,13 @@
 package net.pms.parsers;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -19,6 +22,7 @@ import net.pms.store.ThumbnailStore;
 
 public class YoutubeParser {
 
+	private static final HttpClient MEDIA_CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final Logger LOGGER = LoggerFactory.getLogger(YoutubeParser.class.getName());
 
@@ -78,6 +82,68 @@ public class YoutubeParser {
 		}
 	}
 
+	/**
+	 * Opens an already muxed MP4. Adaptive or signature-ciphered formats need another playback path.
+	 */
+	public static HttpResponse<InputStream> openDirectVideo(String page, boolean head, String range) throws IOException {
+		URI uri = findDirectVideoUrl(getYouTubeMetadata(page));
+		if (uri == null) {
+			throw new IOException("YouTube did not provide a direct MP4 stream");
+		}
+		HttpRequest.Builder request = HttpRequest.newBuilder(uri)
+			.timeout(Duration.ofSeconds(15))
+			.header("User-Agent", JavaHttpClient.BROWSER_USER_AGENT)
+			.method(head ? "HEAD" : "GET", HttpRequest.BodyPublishers.noBody());
+		if (range != null) {
+			request.header("Range", range);
+		}
+		try {
+			HttpResponse<InputStream> response = MEDIA_CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+			int status = response.statusCode();
+			String mime = response.headers().firstValue("Content-Type").orElse("");
+			if (isDirectVideoResponse(status, mime, range != null)) {
+				return response;
+			}
+			response.body().close();
+			throw new IOException("YouTube did not return MP4 media (HTTP " + status + ")");
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IOException("YouTube media request was interrupted", e);
+		}
+	}
+
+	static boolean isDirectVideoResponse(int status, String mime, boolean rangeRequested) {
+		return (status == 200 || status == 206 && rangeRequested) && isMp4(mime) || status == 416 && rangeRequested;
+	}
+
+	static URI findDirectVideoUrl(JsonNode metadata) {
+		if (metadata == null) {
+			return null;
+		}
+		for (JsonNode format : metadata.path("streamingData").path("formats")) {
+			String url = format.path("url").asText("");
+			if (url.isEmpty() || !isMp4(format.path("mimeType").asText())) {
+				continue;
+			}
+			try {
+				URI candidate = URI.create(url);
+				String host = candidate.getHost();
+				if (host != null && host.toLowerCase(Locale.ROOT).endsWith(".googlevideo.com") &&
+					"https".equalsIgnoreCase(candidate.getScheme()) && candidate.getUserInfo() == null &&
+					(candidate.getPort() == -1 || candidate.getPort() == 443) && "/videoplayback".equals(candidate.getPath())) {
+					return candidate;
+				}
+			} catch (IllegalArgumentException e) {
+				// An invalid format URL cannot be used for direct playback.
+			}
+		}
+		return null;
+	}
+
+	private static boolean isMp4(String mime) {
+		return "video/mp4".equalsIgnoreCase(mime.split(";", 2)[0].trim());
+	}
+
 	public static JsonNode getYouTubeMetadata(String videoUrl) {
 		try {
 			HttpClient client = HttpClient.newBuilder()
@@ -87,12 +153,16 @@ public class YoutubeParser {
 
 			HttpRequest request = HttpRequest.newBuilder()
 				.uri(URI.create(videoUrl))
+				.timeout(Duration.ofSeconds(15))
 				.header("User-Agent", JavaHttpClient.BROWSER_USER_AGENT)
 				.header("Accept-Language", "en-US,en;q=0.9")
 				.GET()
 				.build();
 
 			HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+			if (response.statusCode() != 200) {
+				return null;
+			}
 			String html = response.body();
 
 			Pattern pattern = Pattern.compile("ytInitialPlayerResponse\\s*=\\s*(\\{.+?\\});");
@@ -104,6 +174,8 @@ public class YoutubeParser {
 			} else {
 				LOGGER.debug("couldn't find 'ytInitialPlayerResponse' inside the YouTube video page HTML for URL: {}", videoUrl);
 			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		} catch (Exception e) {
 			LOGGER.debug("Error while fetching YouTube metadata for URL: {}", videoUrl, e);
 		}

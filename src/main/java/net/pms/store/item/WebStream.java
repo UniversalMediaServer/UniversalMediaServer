@@ -37,6 +37,7 @@ import net.pms.media.MediaInfo;
 import net.pms.media.audio.metadata.MediaAudioMetadata;
 import net.pms.external.radiobrowser.RadioBrowser4j;
 import net.pms.network.HTTPResourceAuthenticator;
+import net.pms.parsers.YoutubeParser;
 import net.pms.renderers.Renderer;
 import net.pms.store.MediaInfoStore;
 import net.pms.store.MediaStoreIds;
@@ -117,6 +118,11 @@ public class WebStream extends StoreItem {
 	@Override
 	public InputStream getInputStream() {
 		try {
+			if (isYouTubeVideo()) {
+				InputStream input = YoutubeParser.openDirectVideo(url, false, null).body();
+				lastStreamError = null;
+				return input;
+			}
 			URLConnection connection = new URL(url).openConnection();
 			if (isUnboundedLiveStream()) {
 				connection.setConnectTimeout(10000);
