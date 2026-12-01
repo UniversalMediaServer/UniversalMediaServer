@@ -38,8 +38,10 @@ import net.pms.media.video.metadata.MediaVideoMetadata;
 import net.pms.network.HTTPResource;
 import net.pms.network.mediaserver.HTTPXMLHelper;
 import net.pms.network.mediaserver.MediaServer;
+import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.didl_lite.Res;
 import net.pms.renderers.Renderer;
 import net.pms.store.MediaStoreIds;
+import net.pms.store.ResourceVariants;
 import net.pms.store.StoreContainer;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
@@ -318,8 +320,9 @@ public class DidlHelper extends DlnaHelper {
 		if (item != null && mediaType == MediaType.IMAGE) {
 			appendImage(item, sb);
 		} else if (item != null) {
-			int indexCount = 1;
-			if (renderer.isDLNALocalizationRequired()) {
+			boolean variants = ResourceVariants.appliesTo(item);
+			int indexCount = variants ? 0 : 1;
+			if (!variants && renderer.isDLNALocalizationRequired()) {
 				indexCount = getDLNALocalesCount();
 			}
 
@@ -515,7 +518,27 @@ public class DidlHelper extends DlnaHelper {
 				closeTag(sb, "res");
 			}
 
-			if (renderer.offerHlsResource() && mediaInfo != null && mediaInfo.isVideo()) {
+			if (variants) {
+				for (Res variant : ResourceVariants.resources(item)) {
+					openTag(sb, "res");
+					addAttribute(sb, "protocolInfo", variant.getProtocolInfo());
+					if (variant.getDuration() != null) {
+						addAttribute(sb, "duration", variant.getDuration());
+					}
+					if (variant.getSize() != null) {
+						addAttribute(sb, "size", variant.getSize());
+					}
+					if (variant.getSampleFrequency() != null) {
+						addAttribute(sb, "sampleFrequency", variant.getSampleFrequency());
+						addAttribute(sb, "nrAudioChannels", variant.getNrAudioChannels());
+					}
+					endTag(sb);
+					sb.append(encodeXML(variant.getValue().toString()));
+					closeTag(sb, "res");
+				}
+			}
+
+			if (!variants && renderer.offerHlsResource() && mediaInfo != null && mediaInfo.isVideo()) {
 				openTag(sb, "res");
 				addAttribute(sb, "protocolInfo", "http-get:*:" + HTTPResource.HLS_TYPEMIME + ":*");
 				if (mediaInfo.getDuration() != null && mediaInfo.getDuration() != 0.0) {

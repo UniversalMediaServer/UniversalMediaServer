@@ -65,6 +65,7 @@ import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespa
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.upnp.UPNP.AlbumArtURI;
 import net.pms.renderers.Renderer;
 import net.pms.store.MediaStoreIds;
+import net.pms.store.ResourceVariants;
 import net.pms.store.StoreContainer;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
@@ -406,8 +407,9 @@ public class StoreResourceHelper {
 		}
 
 		if (mediaType != MediaType.IMAGE) {
-			int indexCount = 1;
-			if (renderer.isDLNALocalizationRequired()) {
+			boolean variants = ResourceVariants.appliesTo(item);
+			int indexCount = variants ? 0 : 1;
+			if (!variants && renderer.isDLNALocalizationRequired()) {
 				indexCount = DlnaHelper.getDlnaLocalesCount();
 			}
 
@@ -606,7 +608,13 @@ public class StoreResourceHelper {
 				result.addResource(res);
 			}
 
-			addHlsResource(item, result, renderer, mediaInfo);
+			if (variants) {
+				for (Res res : ResourceVariants.resources(item)) {
+					result.addResource(res);
+				}
+			} else {
+				addHlsResource(item, result, renderer, mediaInfo);
+			}
 
 			// DESC Metadata support: add ability for control point to identify
 			// songs by MusicBrainz TrackID or audiotrack-id, and to identify AudioAddict channels

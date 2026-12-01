@@ -62,9 +62,12 @@ import net.pms.service.Services;
 import net.pms.service.sleep.SleepManager;
 import net.pms.store.IcyMetadataSource;
 import net.pms.store.MediaStoreIds;
+import net.pms.store.ResourceVariant;
+import net.pms.store.ResourceVariants;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
 import net.pms.store.ThumbnailStore;
+import net.pms.store.item.ResourceVariantItem;
 import net.pms.store.item.WebStream;
 import net.pms.util.ByteRange;
 import net.pms.util.FullyPlayed;
@@ -174,11 +177,19 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			String method = req.getMethod().toUpperCase();
 
 			if (GET.equals(method) || HEAD.equals(method)) {
+				boolean variantPath = mediaServerRequest.isMediaRequest() &&
+					ResourceVariants.isVariantPath(mediaServerRequest.getOptionalPath());
+				ResourceVariant variant = variantPath ? ResourceVariants.fromPath(mediaServerRequest.getOptionalPath()) : null;
+				if (variantPath && variant == null) {
+					respondNotFound(req, resp);
+					return;
+				}
 				// Get resource
 				StoreResource resource = null;
 				if (
 					!CONFIGURATION.isAuthenticationEnabled() &&
-					mediaServerRequest.getRequestType() == MediaServerRequestType.THUMBNAIL &&
+					(mediaServerRequest.getRequestType() == MediaServerRequestType.THUMBNAIL ||
+						variantPath && variant != ResourceVariant.AUTO) &&
 					ControlPoint.getRenderer() != null
 				) {
 					resource = ControlPoint.getRenderer().getMediaStore().getResource(mediaServerRequest.getResourceId());
@@ -193,7 +204,26 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				switch (mediaServerRequest.getRequestType()) {
 					case MEDIA -> {
-						sendMediaResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
+						if (variant != null && variant != ResourceVariant.AUTO) {
+							if (!(resource instanceof StoreItem source) || !source.isCodeValid(source)) {
+								respondForbidden(req, resp);
+								return;
+							}
+							try {
+								sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant));
+							} catch (IllegalArgumentException e) {
+								respondNotFound(req, resp);
+							} catch (IOException e) {
+								LOGGER.debug("Cannot serve representation {}: {}", variant.getId(), e.getMessage());
+								resp.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+							}
+						} else {
+							String filename = mediaServerRequest.getOptionalPath();
+							if (variant == ResourceVariant.AUTO) {
+								filename = filename.split("/", 3)[2];
+							}
+							sendMediaResponse(req, resp, renderer, resource, filename);
+						}
 					}
 					case THUMBNAIL -> {
 						sendThumbnailResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
@@ -321,6 +351,62 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			}
 			async.complete();
 		}
+	}
+
+	/** Fixed representation URLs do not pass through automatic renderer format selection. */
+	static void sendVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		ResourceVariantItem item) throws IOException {
+		boolean original = item.getVariant() == ResourceVariant.ORIGINAL;
+		long length = original && !item.isUnboundedLiveStream() && item.length() != StoreResource.TRANS_SIZE ? item.length() : -1;
+		boolean seekable = length >= 0;
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		resp.setHeader("Server", MediaServer.getServerName());
+		resp.setContentType(item.getMimeType());
+		resp.setHeader("Accept-Ranges", seekable ? "bytes" : "none");
+		if (req.getHeader("getcontentfeatures.dlna.org") != null) {
+			resp.setHeader("ContentFeatures.DLNA.ORG",
+				"DLNA.ORG_OP=" + (seekable ? "01" : "00") + ";DLNA.ORG_CI=" + (original ? "0" : "1"));
+		}
+		long start = 0;
+		long end = seekable ? length - 1 : -1;
+		int status = 200;
+		if (seekable && req.getHeader("Range") != null) {
+			List<ByteRange> ranges = parseRanges(req.getHeader("Range"), length);
+			if (ranges.size() != 1) {
+				resp.setHeader("Content-Range", "bytes */" + length);
+				resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+				return;
+			}
+			start = ranges.getFirst().getStartOrZero();
+			end = ranges.getFirst().getEnd();
+			resp.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + length);
+			status = 206;
+		}
+		long contentLength = seekable ? end - start + 1 : -1;
+		if (contentLength >= 0) {
+			resp.setContentLengthLong(contentLength);
+		}
+		resp.setStatus(status);
+		if (HEAD.equalsIgnoreCase(req.getMethod())) {
+			// Inspecting a representation must not launch its transcoder or open the source.
+			resp.flushBuffer();
+			return;
+		}
+		InputStream input;
+		if ("1".equals(req.getHeader("Icy-MetaData")) && item.isIcyMetadataEnabled()) {
+			int interval = item.getIcyMetaInt();
+			resp.setHeader("icy-metaint", Integer.toString(interval));
+			input = item.getIcyInputStream(interval);
+		} else {
+			input = item.getInputStream(new ByteRange(start, end >= 0 ? end : null));
+		}
+		if (input == null) {
+			throw new IOException("Cannot open the requested representation");
+		}
+		sendResponse(req, resp, renderer, status, input, contentLength, true, new StartStopListener(req.getRemoteAddr(), item));
 	}
 
 	private static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
