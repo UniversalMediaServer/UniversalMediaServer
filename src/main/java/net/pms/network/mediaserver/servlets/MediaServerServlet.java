@@ -899,7 +899,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		try {
 			upstream = YoutubeParser.openDirectVideo(item.getSystemName(), head, range);
 		} catch (IOException e) {
-			LOGGER.debug("No direct YouTube video available for {}", item.getName());
+			LOGGER.warn("Cannot play YouTube video \"{}\": {}", item.getName(), e.getMessage());
 			respondBadGateway(req, resp, "YouTube did not provide a playable MP4 stream");
 			return;
 		}

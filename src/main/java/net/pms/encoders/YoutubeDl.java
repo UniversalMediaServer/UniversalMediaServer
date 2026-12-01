@@ -28,6 +28,7 @@ import net.pms.io.ProcessWrapper;
 import net.pms.io.ProcessWrapperImpl;
 import net.pms.io.SimpleProcessWrapper;
 import net.pms.media.MediaInfo;
+import net.pms.parsers.YoutubeParser;
 import net.pms.platform.PlatformUtils;
 import net.pms.store.StoreItem;
 import net.pms.util.ExecutableErrorType;
@@ -95,11 +96,22 @@ public class YoutubeDl extends FFMpegVideo {
 	}
 
 	@Override
-	public synchronized ProcessWrapper launchTranscode(
+	public ProcessWrapper launchTranscode(
 		StoreItem resource,
 		MediaInfo media,
 		OutputParams params
 	) throws IOException {
+		if (resource.isYouTubeVideo()) {
+			if (!(EngineFactory.getEngine(FFmpegWebVideo.ID, false, true) instanceof FFmpegWebVideo ffmpeg)) {
+				throw new IOException("FFmpeg is unavailable for YouTube transcoding");
+			}
+			return ffmpeg.launchTranscode(resource, media, params,
+				YoutubeParser.resolveTranscodeSources(getExecutable(), resource.getSystemName()));
+		}
+		return launchDownload(resource, params);
+	}
+
+	private synchronized ProcessWrapper launchDownload(StoreItem resource, OutputParams params) throws IOException {
 		params.setMinBufferSize(params.getMinFileSize());
 		params.setSecondReadMinSize(100000);
 		String executable = getExecutable();
@@ -197,7 +209,8 @@ public class YoutubeDl extends FFMpegVideo {
 	 */
 	@Override
 	public boolean isCompatible(StoreItem item) {
-		return PlayerUtil.isWebVideo(item);
+		return PlayerUtil.isWebVideo(item) &&
+			(!item.isYouTubeVideo() || EngineFactory.getEngine(FFmpegWebVideo.ID, false, true) != null);
 	}
 
 }
