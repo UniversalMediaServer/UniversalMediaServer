@@ -34,6 +34,7 @@ import net.pms.media.MediaStatus;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.network.mediaserver.MediaServerRequest;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
 import net.pms.store.container.ChapterFileTranscodeVirtualFolder;
 import net.pms.store.container.CodeEnter;
 import net.pms.store.container.FileTranscodeVirtualFolder;
@@ -222,7 +223,7 @@ public abstract class StoreResource implements Cloneable, Runnable {
 	 * @return whether this container can have a transcode folder
 	 */
 	public boolean supportsTranscodeFolder() {
-		return true;
+		return !(renderer instanceof ControlPoint);
 	}
 
 	/**

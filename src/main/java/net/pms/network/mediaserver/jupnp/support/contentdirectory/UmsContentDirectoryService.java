@@ -54,6 +54,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xml.sax.SAXException;
 import net.pms.PMS;
+import net.pms.configuration.RendererConfiguration;
+import net.pms.configuration.RendererConfigurations;
 import net.pms.dlna.DidlHelper;
 import net.pms.network.mediaserver.handlers.BaseSearchRequestHandler;
 import net.pms.network.mediaserver.handlers.DbSearchRequestHandler;
@@ -67,6 +69,7 @@ import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespa
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.namespace.didl_lite.item.Item;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.updateobject.IUpdateObjectHandler;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.updateobject.UpdateObjectFactory;
+import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
 import net.pms.store.MediaScanner;
@@ -80,6 +83,7 @@ import net.pms.store.container.MediaLibrary;
 import net.pms.store.container.PlaylistFolder;
 import net.pms.store.utils.StoreResourceSorter;
 import net.pms.util.StringUtil;
+import net.pms.util.SortedHeaderMap;
 import net.pms.util.UMSUtils;
 
 @UpnpService(
@@ -403,16 +407,26 @@ public class UmsContentDirectoryService {
 	 * point request and its account/allow-list is enforced: returns NULL if the
 	 * renderer is unknown or not allowed.
 	 * <p>
-	 * When authentication is disabled we support the flexible 3-box UPnP setup: renderers do not
-	 * browse the CDS, control points do. The object tree is (currently) held by a single neutral
-	 * "control point" renderer, so we return that. The real playback renderer is identified
-	 * just-in-time when the resource itself is requested (see MediaServerServlet).
+	 * Without authentication, a device identified by the current request headers uses its own
+	 * tree, including its format support and DLNA profile corrections. Controllers and unknown
+	 * clients use a neutral catalog; their playback renderer is determined when media is requested.
+	 * An IP association alone cannot identify the target of a controller sharing that address.
 	 *
 	 * @param remoteClientInfo the client info of the browsing request
-	 * @return the renderer to use, or "null}" when authentication is enabled and the renderer is unrecognized or not allowed
+	 * @return the renderer to use, or null when authentication is enabled and the renderer is unrecognized or not allowed
 	 */
 	public static Renderer getBrowseRenderer(RemoteClientInfo remoteClientInfo) {
 		if (!PMS.getConfiguration().isAuthenticationEnabled()) {
+			if (remoteClientInfo != null) {
+				SortedHeaderMap headers = UmsRemoteClientInfo.getHeaders(remoteClientInfo);
+				RendererConfiguration profile = RendererConfigurations.getRendererConfigurationByHeaders(headers);
+				if (profile != null && profile.useRendererProfileForBrowsing()) {
+					Renderer renderer = ConnectedRenderers.getRendererConfigurationByHeaders(headers, remoteClientInfo.getRemoteAddress());
+					if (renderer != null) {
+						return renderer;
+					}
+				}
+			}
 			return ControlPoint.getRenderer();
 		}
 		UmsRemoteClientInfo info = new UmsRemoteClientInfo(remoteClientInfo);
