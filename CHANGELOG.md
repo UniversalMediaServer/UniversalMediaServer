@@ -3,24 +3,38 @@
 ## [Unreleased]
 
 ### General
+- Scan newly shared folders in the background (thanks, Rafael Santos!)
 - Improved support for 3D videos (thanks, Daniel Ramos!)
 - Fixed a media scanner crash while hashing files
 - Fixed FFmpeg on macOS pre-10.15 (#6388) (thanks, @elektronen!)
 - Fixed file compatibility on some media players
 - Increased validation of dependency downloads
+- Fixed support for Arabic language
+- Leave the original subtitle alone when the cache cannot be written (thanks, Daniel Ramos!)
+- Fixed parsing of embedded cover art
+- Fixed the web UI not working after disabling authentication (thanks, Michał Fox!)
 
 ### Media players
 - Added recognition of the Flat Headset renderer (thanks, Daniel Ramos!)
+- Improved support for 4K vertical video on VLC for iOS and macOS
 
 ### Dependencies
+- Migrated to NPM from Yarn
 - Bump `@playwright/test` from 1.64.1 to 1.65.1 ([#6500](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6500))
 - Bump `@tabler/icons-react` from 3.49.0 to 3.53.0 ([#6516](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6516))
 - Bump `@types/lodash` from 4.17.26 to 4.17.27 ([#6448](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6448))
-- Bump `axios` from 1.20.0 to 1.21.0
+- Bump `awalsh128/cache-apt-pkgs-action` from 1.6.3 to 2.0.0
+- Bump `axios` from 1.20.0 to 1.21.1
+- Bump `cross-spawn` from 7.0.6 to 7.1.2
+- Bump `com.github.oshi:oshi-core` from 7.7.1 to 7.7.2
 - Bump `eslint-plugin-react-refresh` from 0.5.7 to 0.5.8 ([#6517](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6517))
 - Bump `follow-redirects` from 1.16.1 to 1.16.2 ([#6447](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6447))
-- Bump `react-router` from 7.18.4 to 7.18.5 ([#6519](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6519))
-- Bump `typescript-eslint` from 8.71.1 to 8.72.1 ([#6449](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6449))
+- Bump `jetty` from 12.1.14 to 12.1.15
+- Bump `logback` from 1.6.5 to 1.6.7
+- Bump `Node.js` from 22.15.0 to 22.23.5
+- Bump `org.slf4j:slf4j-api` from 2.0.18 to 2.0.20
+- Bump `react-router` from 7.18.4 to 7.18.7 ([#6519](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6519))
+- Bump `typescript-eslint` from 8.71.1 to 8.72.2 ([#6449](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6449))
 - Bump `vite` from 7.3.7 to 7.3.8 ([#6488](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6488))
 
 ## [15.10.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.9.0...15.10.0) (2026-10-31)
