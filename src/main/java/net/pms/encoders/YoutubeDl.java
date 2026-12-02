@@ -102,6 +102,13 @@ public class YoutubeDl extends FFMpegVideo {
 		OutputParams params
 	) throws IOException {
 		if (resource.isYouTubeVideo()) {
+			if (params.isHlsConfigured()) {
+				if (!(EngineFactory.getEngine(FFmpegHlsVideo.ID, false, true) instanceof FFmpegHlsVideo ffmpeg)) {
+					throw new IOException("FFmpeg is unavailable for YouTube HLS transcoding");
+				}
+				return ffmpeg.launchTranscode(resource, media, params,
+					YoutubeParser.resolveHlsSources(getExecutable(), resource.getSystemName()));
+			}
 			if (!(EngineFactory.getEngine(FFmpegWebVideo.ID, false, true) instanceof FFmpegWebVideo ffmpeg)) {
 				throw new IOException("FFmpeg is unavailable for YouTube transcoding");
 			}

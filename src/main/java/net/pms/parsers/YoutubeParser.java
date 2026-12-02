@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.pms.encoders.EngineFactory;
@@ -36,6 +37,8 @@ public class YoutubeParser {
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final Logger LOGGER = LoggerFactory.getLogger(YoutubeParser.class.getName());
 	private static final Cache<String, VideoSource> DIRECT_SOURCES = CacheBuilder.newBuilder().maximumSize(128)
+		.expireAfterWrite(Duration.ofMinutes(5)).build();
+	private static final Cache<String, List<VideoSource>> HLS_SOURCES = CacheBuilder.newBuilder().maximumSize(128)
 		.expireAfterWrite(Duration.ofMinutes(5)).build();
 	private static final String DIRECT_FORMAT = "b[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https]";
 	private static final String TRANSCODE_FORMAT = "bv[height<=1080][protocol=https]+ba[protocol=https]/b[protocol=https]";
@@ -170,6 +173,18 @@ public class YoutubeParser {
 
 	public static List<VideoSource> resolveTranscodeSources(String executable, String page) throws IOException {
 		return resolveSources(executable, page, TRANSCODE_FORMAT);
+	}
+
+	public static List<VideoSource> resolveHlsSources(String executable, String page) throws IOException {
+		try {
+			// Consecutive segments can use the same video and audio URLs after the availability wait.
+			return HLS_SOURCES.get(page, () -> List.copyOf(resolveTranscodeSources(executable, page)));
+		} catch (ExecutionException e) {
+			if (e.getCause() instanceof IOException ioException) {
+				throw ioException;
+			}
+			throw new IOException("Could not resolve YouTube HLS sources", e.getCause());
+		}
 	}
 
 	private static List<VideoSource> resolveSources(String executable, String page, String format) throws IOException {
