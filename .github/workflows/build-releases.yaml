@@ -2,6 +2,8 @@ name: Build releases
 
 on:
   push:
+    branches:
+      - main
     tags:
       - '*'
 
