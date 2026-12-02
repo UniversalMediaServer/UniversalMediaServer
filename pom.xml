@@ -1043,7 +1043,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1457,7 +1457,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1600,7 +1600,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1743,7 +1743,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1885,7 +1885,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2035,7 +2035,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2185,7 +2185,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2428,7 +2428,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2670,7 +2670,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2917,7 +2917,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3163,7 +3163,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3406,7 +3406,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3821,7 +3821,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3960,7 +3960,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -4099,7 +4099,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -4475,7 +4475,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -4615,7 +4615,7 @@
 									<goal>npm</goal>
 								</goals>
 								<configuration>
-									<arguments>npm run build</arguments>
+									<arguments>run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
