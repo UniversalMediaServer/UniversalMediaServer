@@ -18,6 +18,14 @@
 - Added recognition of the Flat Headset renderer (thanks, Daniel Ramos!)
 - Improved support for 4K vertical video on VLC for iOS and macOS
 
+### Translation updates via Crowdin
+- Fixed broken Greek translations
+- Chinese (Simplified) (54%) (thanks, ayiii!)
+- Dutch (100%) (thanks, Lefteye!)
+- English (United Kingdom) (46%) (thanks, Andi Chandler!)
+- French (100%) (thanks, Fredo1650!)
+- Slovak (100%)
+
 ### Dependencies
 - Migrated to NPM from Yarn
 - Bump `@playwright/test` from 1.64.1 to 1.65.1 ([#6500](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6500))
