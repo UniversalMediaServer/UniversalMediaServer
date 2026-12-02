@@ -14,7 +14,6 @@ export default defineConfig(
   reactRefresh.configs.recommended,
   {
     ignores: [
-      '.yarn/**',
       'node/**',
       'node_modules/**',
     ],
