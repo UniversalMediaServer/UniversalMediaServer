@@ -24,6 +24,7 @@ import java.util.EnumSet;
 import java.util.List;
 import net.pms.configuration.RendererConfiguration;
 import net.pms.configuration.RendererConfigurations;
+import net.pms.dlna.protocolinfo.DLNAOrgConversionIndicator;
 import net.pms.encoders.EncodingFormat;
 import net.pms.encoders.Engine;
 import net.pms.encoders.EngineFactory;
@@ -42,6 +43,7 @@ import net.pms.store.item.ResourceVariantItem;
 import net.pms.store.item.WebStream;
 import net.pms.util.UMSUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.jupnp.support.model.Protocol;
 import org.jupnp.support.model.ProtocolInfo;
 
 /**
@@ -96,7 +98,6 @@ public final class ResourceVariants {
 				}
 			}
 		}
-		variants.add(ResourceVariant.AUTO);
 		return List.copyOf(variants);
 	}
 
@@ -141,13 +142,19 @@ public final class ResourceVariants {
 		return source.getMediaURL(PATH_PREFIX + variant.getId() + "/") + extension;
 	}
 
+	static ProtocolInfo protocolInfo(StoreItem source, ResourceVariant variant) {
+		String mime = variant == ResourceVariant.ORIGINAL ? sourceMimeType(source) : variant.getMimeType();
+		var conversion = DLNAOrgConversionIndicator.FACTORY.getConversionIndicator(variant.isConverted());
+		String additionalInfo = conversion.getNameString() + "=" + conversion.getValue();
+		return new ProtocolInfo(Protocol.HTTP_GET, ProtocolInfo.WILDCARD, mime, additionalInfo);
+	}
+
 	public static List<Res> resources(StoreItem source) {
 		List<Res> result = new ArrayList<>();
 		MediaInfo media = source.getMediaInfo();
 		for (ResourceVariant variant : available(source)) {
-			String mime = variant == ResourceVariant.ORIGINAL ? sourceMimeType(source) : variant.getMimeType();
 			Res res = new Res(URI.create(url(source, variant)));
-			res.setProtocolInfo(new ProtocolInfo("http-get:*:" + mime + ":*"));
+			res.setProtocolInfo(protocolInfo(source, variant));
 			if (!source.isUnboundedLiveStream() && media != null && media.getDurationInSeconds() > 0) {
 				res.setDuration(media.getDurationString());
 			}
@@ -176,7 +183,7 @@ public final class ResourceVariants {
 	}
 
 	public static ResourceVariantItem bind(StoreItem source, Renderer target, ResourceVariant variant) throws IOException {
-		if (!supportedSource(source) || variant == null || variant == ResourceVariant.AUTO) {
+		if (!supportedSource(source) || variant == null) {
 			throw new IllegalArgumentException("Not a fixed source representation");
 		}
 		Engine engine = null;

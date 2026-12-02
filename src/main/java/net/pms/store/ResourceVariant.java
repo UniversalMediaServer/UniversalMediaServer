@@ -44,8 +44,7 @@ public enum ResourceVariant {
 	H264_AAC_HLS("hls-h264-aac", "application/vnd.apple.mpegurl", "m3u8", "aac", "libx264", "mpegts",
 		EncodingFormat.VIDEO.get("HLS-MPEGTS-H264-AAC")),
 	H264_AC3_HLS("hls-h264-ac3", "application/vnd.apple.mpegurl", "m3u8", "ac3", "libx264", "mpegts",
-		EncodingFormat.VIDEO.get("HLS-MPEGTS-H264-AC3")),
-	AUTO("auto", "*", null, null, null, null, null);
+		EncodingFormat.VIDEO.get("HLS-MPEGTS-H264-AC3"));
 
 	private final String id;
 	private final String mimeType;
