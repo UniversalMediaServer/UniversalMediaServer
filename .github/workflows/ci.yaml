@@ -71,9 +71,6 @@ jobs:
           node-version: 22
           cache: 'npm'
           cache-dependency-path: './react-client'
-      - name: Enable corepack
-        working-directory: ./react-client
-        run: corepack enable
       - name: Install dependencies
         working-directory: ./react-client
         run: npm install
