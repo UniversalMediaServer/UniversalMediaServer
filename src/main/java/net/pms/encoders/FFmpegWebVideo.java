@@ -184,13 +184,7 @@ public class FFmpegWebVideo extends FFMpegVideo {
 			addInput(cmdList, filename, params.getTimeSeek());
 		} else {
 			for (VideoSource source : sources) {
-				if (!source.headers().isEmpty()) {
-					StringBuilder headers = new StringBuilder();
-					source.headers().forEach((name, value) -> headers.append(name).append(": ").append(value).append("\r\n"));
-					cmdList.add("-headers");
-					cmdList.add(headers.toString());
-				}
-				addInput(cmdList, source.uri().toString(), params.getTimeSeek());
+				addWebInput(cmdList, source, (int) params.getTimeSeek(), 0);
 			}
 			if (sources.size() == 2) {
 				cmdList.addAll(List.of("-map", "0:v:0", "-map", "1:a:0"));

@@ -47,6 +47,7 @@ import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
 import net.pms.network.HTTPResource;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.platform.PlatformUtils;
 import net.pms.platform.windows.NTStatus;
 import net.pms.renderers.OutputOverride;
@@ -1792,6 +1793,21 @@ public class FFMpegVideo extends Engine {
 			cmdList.add("-threads");
 			cmdList.add("" + nThreads);
 		}
+	}
+
+	protected static void addWebInput(List<String> command, VideoSource source, double seek, double duration) {
+		if (!source.headers().isEmpty()) {
+			StringBuilder headers = new StringBuilder();
+			source.headers().forEach((name, value) -> headers.append(name).append(": ").append(value).append("\r\n"));
+			command.addAll(List.of("-headers", headers.toString()));
+		}
+		if (seek > 0) {
+			command.addAll(List.of("-ss", String.valueOf(seek)));
+		}
+		if (duration > 0) {
+			command.addAll(List.of("-t", String.valueOf(duration)));
+		}
+		command.addAll(List.of("-i", source.uri().toString()));
 	}
 
 	public static ProcessWrapperImpl runHlsTranscodeProcess(OutputParams params, List<String> cmdList) {
