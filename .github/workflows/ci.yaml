@@ -69,22 +69,23 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          package-manager-cache: false
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Enable corepack
         working-directory: ./react-client
         run: corepack enable
       - name: Install dependencies
         working-directory: ./react-client
-        run: yarn install
+        run: npm install
       - name: Install Playwright with dependencies
         working-directory: ./react-client
-        run: yarn playwright install --with-deps
+        run: npx playwright install --with-deps
       - name: Prepare server for Playwright tests
         working-directory: ./react-client
         run: npm run test:prepareserver:macos
       - name: Run Playwright tests
         working-directory: ./react-client
-        run: DEBUG=pw:webserver yarn playwright test
+        run: DEBUG=pw:webserver npx playwright test
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -111,15 +112,11 @@ jobs:
           distribution: 'liberica'
           java-version: 25
           cache: 'maven'
-      - name: Cache Node dependencies
-        id: cache-node-dependencies
-        uses: actions/cache@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            react-client/.yarn
-            react-client/node
-            react-client/node_modules
-          key: node-dependencies-${{ hashFiles('react-client/yarn.lock', 'react-client/.yarnrc.yml', 'react-client/package.json') }}
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Run Java tests
         run: mvn verify -P testing-macos
 
@@ -143,15 +140,11 @@ jobs:
           distribution: 'liberica'
           java-version: 25
           cache: 'maven'
-      - name: Cache Node dependencies
-        id: cache-node-dependencies
-        uses: actions/cache@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            react-client/.yarn
-            react-client/node
-            react-client/node_modules
-          key: node-dependencies-${{ hashFiles('react-client/yarn.lock', 'react-client/.yarnrc.yml', 'react-client/package.json') }}
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Run Java tests
         run: mvn verify -P testing-macos
 
@@ -175,15 +168,11 @@ jobs:
           distribution: 'liberica'
           java-version: 25
           cache: 'maven'
-      - name: Cache Node dependencies
-        id: cache-node-dependencies
-        uses: actions/cache@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            react-client/.yarn
-            react-client/node
-            react-client/node_modules
-          key: node-dependencies-${{ hashFiles('react-client/yarn.lock', 'react-client/.yarnrc.yml', 'react-client/package.json') }}
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Run tests
         run: mvn verify -P testing-windows
 
@@ -207,15 +196,11 @@ jobs:
           distribution: 'liberica'
           java-version: 25
           cache: 'maven'
-      - name: Cache Node dependencies
-        id: cache-node-dependencies
-        uses: actions/cache@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            react-client/.yarn
-            react-client/node
-            react-client/node_modules
-          key: node-dependencies-${{ hashFiles('react-client/yarn.lock', 'react-client/.yarnrc.yml', 'react-client/package.json') }}
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Run tests
         run: |
           sudo apt-get -y install libmms0
@@ -243,15 +228,11 @@ jobs:
           distribution: 'liberica'
           java-version: 25
           cache: 'maven'
-      - name: Cache Node dependencies
-        id: cache-node-dependencies
-        uses: actions/cache@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            react-client/.yarn
-            react-client/node
-            react-client/node_modules
-          key: node-dependencies-${{ hashFiles('react-client/yarn.lock', 'react-client/.yarnrc.yml', 'react-client/package.json') }}
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: './react-client'
       - name: Run tests
         run: |
           sudo apt-get -y install libmms0 libzen0t64
