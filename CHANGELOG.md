@@ -16,6 +16,8 @@
 - Bump `@playwright/test` from 1.64.1 to 1.65.1 ([#6500](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6500))
 - Bump `@types/lodash` from 4.17.26 to 4.17.27 ([#6448](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6448))
 - Bump `axios` from 1.20.0 to 1.21.0
+- Bump `ch.qos.logback:logback-classic` from 1.6.7 to 1.6.8 ([#6514](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6514))
+- Bump `ch.qos.logback:logback-core` from 1.6.7 to 1.6.8 ([#6514](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6514))
 - Bump `eslint-plugin-react-refresh` from 0.5.7 to 0.5.8 ([#6517](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6517))
 - Bump `follow-redirects` from 1.16.1 to 1.16.2 ([#6447](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6447))
 - Bump `react-router` from 7.18.4 to 7.18.5 ([#6519](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6519))
