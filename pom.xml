@@ -1049,22 +1049,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1426,22 +1426,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1572,22 +1572,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1725,22 +1725,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -1971,22 +1971,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2218,22 +2218,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2468,22 +2468,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2719,22 +2719,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -2965,22 +2965,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3386,22 +3386,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3528,22 +3528,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -3900,22 +3900,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
@@ -4043,22 +4043,22 @@
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
-								<id>yarn install</id>
+								<id>npm install</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn install</arguments>
+									<arguments>npm install</arguments>
 								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
-								<id>yarn build</id>
+								<id>npm run build</id>
 								<goals>
 									<goal>corepack</goal>
 								</goals>
 								<configuration>
-									<arguments>yarn build</arguments>
+									<arguments>npm run build</arguments>
 								</configuration>
 							</execution>
 						</executions>
