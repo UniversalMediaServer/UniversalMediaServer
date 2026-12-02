@@ -1,23 +1,46 @@
 # Changelog
 
+## [Unreleased] - v16 branch
+
+### General
+- Fixed copying web streams between M3U playlists via UPnP, preserving their title and playlist metadata
+- Added `#DBIDRESOURCE:` entries to local M3U playlists for virtual library resources such as MusicBrainz and Discogs albums
+
 ## [Unreleased]
 
 ### General
+- Scan newly shared folders in the background (thanks, Rafael Santos!)
 - Improved support for 3D videos (thanks, Daniel Ramos!)
 - Fixed a media scanner crash while hashing files
-- Fixed copying web streams between M3U playlists via UPnP, preserving their title and playlist metadata
-- Added `#DBIDRESOURCE:` entries to local M3U playlists for virtual library resources such as MusicBrainz and Discogs albums
 - Fixed FFmpeg on macOS pre-10.15 (#6388) (thanks, @elektronen!)
 - Fixed file compatibility on some media players
 - Increased validation of dependency downloads
+- Fixed support for Arabic language
+- Leave the original subtitle alone when the cache cannot be written (thanks, Daniel Ramos!)
+- Fixed parsing of embedded cover art
+- Fixed the web UI not working after disabling authentication (thanks, Michał Fox!)
 
 ### Media players
 - Added recognition of the Flat Headset renderer (thanks, Daniel Ramos!)
+- Improved support for 4K vertical video on VLC for iOS and macOS
+
+### Translation updates via Crowdin
+- Fixed broken Greek translations
+- Chinese (Simplified) (54%) (thanks, ayiii!)
+- Dutch (100%) (thanks, Lefteye!)
+- English (United Kingdom) (46%) (thanks, Andi Chandler!)
+- French (100%) (thanks, Fredo1650!)
+- Slovak (100%)
 
 ### Dependencies
+- Migrated to NPM from Yarn
 - Bump `@playwright/test` from 1.64.1 to 1.65.1 ([#6500](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6500))
+- Bump `@tabler/icons-react` from 3.49.0 to 3.53.0 ([#6516](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6516))
 - Bump `@types/lodash` from 4.17.26 to 4.17.27 ([#6448](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6448))
-- Bump `axios` from 1.20.0 to 1.21.0
+- Bump `awalsh128/cache-apt-pkgs-action` from 1.6.3 to 2.0.0
+- Bump `axios` from 1.20.0 to 1.21.1
+- Bump `cross-spawn` from 7.0.6 to 7.1.2
+- Bump `com.github.oshi:oshi-core` from 7.7.1 to 7.7.2
 - Bump `eslint-plugin-react-refresh` from 0.5.7 to 0.5.8 ([#6517](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6517))
 - Bump `follow-redirects` from 1.16.1 to 1.16.2 ([#6447](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6447))
 - Bump `react-router` from 7.18.4 to 7.18.5 ([#6519](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6519))
