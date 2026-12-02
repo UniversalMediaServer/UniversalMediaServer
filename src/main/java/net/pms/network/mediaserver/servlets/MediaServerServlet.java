@@ -201,7 +201,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Get resource
 				StoreResource resource = null;
 				if (!CONFIGURATION.isAuthenticationEnabled() && (mediaServerRequest.getRequestType() == MediaServerRequestType.THUMBNAIL ||
-					variantPath && variant != ResourceVariant.AUTO) && ControlPoint.getRenderer() != null) {
+					variantPath) && ControlPoint.getRenderer() != null) {
 					resource = ControlPoint.getRenderer().getMediaStore().getResource(mediaServerRequest.getResourceId());
 				}
 				if (resource == null) {
@@ -214,14 +214,20 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				switch (mediaServerRequest.getRequestType()) {
 					case MEDIA -> {
-						if (variant != null && variant != ResourceVariant.AUTO) {
+						if (variant != null) {
 							if (!(resource instanceof StoreItem source) || !source.isCodeValid(source)) {
 								respondForbidden(req, resp);
 								return;
 							}
 							try {
-								sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant),
-									mediaServerRequest.getOptionalPath().split("/", 3)[2]);
+								String filename = mediaServerRequest.getOptionalPath().split("/", 3)[2];
+								StoreItem fallback = variant == ResourceVariant.ORIGINAL ?
+									originalTranscodeFallback(source, renderer, mediaServerRequest.getResourceId()) : null;
+								if (fallback != null) {
+									sendMediaResponse(req, resp, renderer, fallback, filename);
+								} else {
+									sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant), filename);
+								}
 							} catch (IllegalArgumentException e) {
 								respondNotFound(req, resp);
 							} catch (IOException e) {
@@ -229,11 +235,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 								resp.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
 							}
 						} else {
-							String filename = mediaServerRequest.getOptionalPath();
-							if (variant == ResourceVariant.AUTO) {
-								filename = filename.split("/", 3)[2];
-							}
-							sendMediaResponse(req, resp, renderer, resource, filename);
+							sendMediaResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
 						}
 					}
 					case THUMBNAIL -> {
@@ -261,6 +263,22 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				LOGGER.error("Http request error:", e);
 			}
 		}
+	}
+
+	static StoreItem originalTranscodeFallback(StoreItem source, Renderer renderer, String resourceId) {
+		Format format = source.getFormat();
+		if (format == null || format.isCompatible(source, renderer) ||
+			source instanceof WebStream && renderer.getFormatConfiguration() != null &&
+			renderer.getFormatConfiguration().supportsMimeType(ResourceVariants.sourceMimeType(source))) {
+			return null;
+		}
+
+		StoreResource deviceResource = source.getDefaultRenderer() == renderer ? source : renderer.getMediaStore().getResource(resourceId);
+		if (deviceResource instanceof StoreItem item && item.isCodeValid(item) && item.isTranscoded()) {
+			LOGGER.debug("Serving the renderer's transcode for {} because {} cannot stream the original", resourceId, renderer.getRendererName());
+			return item;
+		}
+		return null;
 	}
 
 	private SortedHeaderMap getHeaderMapFromRequest(HttpServletRequest req) {

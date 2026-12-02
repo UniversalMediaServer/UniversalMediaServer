@@ -98,7 +98,7 @@ class ResourceVariantsTest {
 	}
 
 	@Test
-	void bothDidlGeneratorsAdvertiseOriginalAndAutoWithoutInventingAnOutputProfile() throws Exception {
+	void bothDidlGeneratorsAdvertiseOnlyOriginalWhenTranscodingIsDisabled() throws Exception {
 		List<String> descriptions = List.of(
 			DidlHelper.getDidlResults(List.of(source)),
 			new Result().addItem(StoreResourceHelper.getItem(source, "*")).toString()
@@ -113,18 +113,21 @@ class ResourceVariantsTest {
 					mediaResources.add(resource);
 				}
 			}
-			assertEquals(2, mediaResources.size(), xml);
+			assertEquals(1, mediaResources.size(), xml);
 			Element original = mediaResources.get(0);
-			assertEquals("http-get:*:audio/flac:*", original.getAttribute("protocolInfo"));
+			assertEquals("http-get:*:audio/flac:DLNA.ORG_CI=0", original.getAttribute("protocolInfo"));
 			assertEquals("12345", original.getAttribute("size"));
 			assertTrue(original.getTextContent().contains("/variant/original/"));
-			Element auto = mediaResources.get(1);
-			assertEquals("http-get:*:*:*", auto.getAttribute("protocolInfo"));
-			assertTrue(auto.getTextContent().contains("/variant/auto/"));
-			assertFalse(auto.hasAttribute("size"));
-			assertFalse(auto.hasAttribute("sampleFrequency"));
 			assertFalse(original.getAttribute("protocolInfo").contains("DLNA.ORG_PN="));
 		}
+	}
+
+	@Test
+	void fixedTranscodingDeclaresConversionEvenWhenMimeTypeMatchesOriginal() {
+		assertEquals("http-get:*:audio/flac:DLNA.ORG_CI=0",
+			ResourceVariants.protocolInfo(source, ResourceVariant.ORIGINAL).toString());
+		assertEquals("http-get:*:audio/flac:DLNA.ORG_CI=1",
+			ResourceVariants.protocolInfo(source, ResourceVariant.FLAC).toString());
 	}
 
 	@Test
@@ -179,16 +182,18 @@ class ResourceVariantsTest {
 		assertNull(source.getTranscodingSettings());
 		assertEquals(ControlPoint.getRenderer(), source.getDefaultRenderer());
 		assertThrows(IOException.class, () -> ResourceVariants.bind(source, target, ResourceVariant.MP3));
-		assertThrows(IllegalArgumentException.class, () -> ResourceVariants.bind(source, target, ResourceVariant.AUTO));
+		assertThrows(IllegalArgumentException.class, () -> ResourceVariants.bind(source, target, null));
 	}
 
 	@Test
-	void variantUrlsRoundTripAndUnknownVariantsNeverBecomeAuto() {
+	void variantUrlsRoundTripAndRejectUnknownVariants() {
 		for (ResourceVariant variant : ResourceVariant.values()) {
 			MediaServerRequest request = new MediaServerRequest(ResourceVariants.url(source, variant));
 			assertEquals("123", request.getResourceId());
 			assertEquals(variant, ResourceVariants.fromPath(request.getOptionalPath()));
 		}
+		assertTrue(ResourceVariants.isVariantPath("variant/auto/music.flac"));
+		assertNull(ResourceVariants.fromPath("variant/auto/music.flac"));
 		assertNull(ResourceVariants.fromPath("variant/not-a-format/music.flac"));
 		assertNull(ResourceVariants.fromPath("variant/mp3"));
 		assertNull(ResourceVariants.fromPath("variant/mp3/"));

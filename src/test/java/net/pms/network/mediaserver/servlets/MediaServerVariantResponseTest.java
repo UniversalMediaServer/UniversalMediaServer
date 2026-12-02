@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -34,6 +35,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import jakarta.servlet.http.HttpServlet;
@@ -45,6 +47,7 @@ import net.pms.configuration.RendererConfiguration;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.dlna.DidlHelper;
 import net.pms.encoders.TranscodingSettings;
+import net.pms.formats.Format;
 import net.pms.formats.MKV;
 import net.pms.formats.audio.MP3;
 import net.pms.media.MediaInfo;
@@ -52,7 +55,10 @@ import net.pms.media.video.MediaVideo;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.Result;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.StoreResourceHelper;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
+import net.pms.store.MediaStore;
 import net.pms.store.ResourceVariant;
+import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.ResourceVariantItem;
@@ -158,6 +164,42 @@ class MediaServerVariantResponseTest {
 		assertEquals(1, opens.get());
 		assertNull(source.getMediaInfo());
 		assertFalse(source.isTranscoded());
+	}
+
+	@Test
+	void originalFallsBackOnlyWhenProfileRequiresAnAvailableTranscode() throws Exception {
+		var compatible = new AtomicBoolean();
+		var profiledItem = new AtomicReference<StoreItem>();
+		Renderer target = new Renderer((String) null) {
+			@Override
+			public boolean isCompatible(StoreItem item, Format format) {
+				return compatible.get();
+			}
+
+			@Override
+			public MediaStore getMediaStore() {
+				return new MediaStore(this) {
+					@Override
+					public StoreResource getResource(String objectId) {
+						assertEquals("123", objectId);
+						return profiledItem.get();
+					}
+				};
+			}
+		};
+		RealFile original = new RealFile(ControlPoint.getRenderer(), new File("example.mp3"));
+		original.setFormat(new MP3());
+		RealFile profiled = new RealFile(target, new File("example.mp3"));
+		profiled.setFormat(new MP3());
+		profiledItem.set(profiled);
+		assertNull(MediaServerServlet.originalTranscodeFallback(original, target, "123"));
+
+		profiled.setTranscodingSettings(new TranscodingSettings(null, null));
+		assertSame(profiled, MediaServerServlet.originalTranscodeFallback(original, target, "123"));
+
+		compatible.set(true);
+		assertNull(MediaServerServlet.originalTranscodeFallback(original, target, "123"));
+		assertFalse(original.isTranscoded());
 	}
 
 	@Test
