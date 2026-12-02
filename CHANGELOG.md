@@ -18,6 +18,7 @@
 - Bump `axios` from 1.20.0 to 1.21.0
 - Bump `eslint-plugin-react-refresh` from 0.5.7 to 0.5.8 ([#6517](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6517))
 - Bump `follow-redirects` from 1.16.1 to 1.16.2 ([#6447](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6447))
+- Bump `react-router` from 7.18.4 to 7.18.5 ([#6519](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6519))
 - Bump `typescript-eslint` from 8.71.1 to 8.72.1 ([#6449](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6449))
 - Bump `vite` from 7.3.7 to 7.3.8 ([#6488](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6488))
 
