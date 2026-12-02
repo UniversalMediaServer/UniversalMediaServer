@@ -1024,26 +1024,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -1441,26 +1438,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -1587,26 +1581,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -1733,26 +1724,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -1878,26 +1866,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -2031,26 +2016,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -2184,26 +2166,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -2430,26 +2409,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -2675,26 +2651,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -2925,26 +2898,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -3174,26 +3144,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -3420,26 +3387,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -3838,26 +3802,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -3980,26 +3941,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -4122,26 +4080,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -4501,26 +4456,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
@@ -4644,26 +4596,23 @@
 						<artifactId>frontend-maven-plugin</artifactId>
 						<executions>
 							<execution>
-								<id>install node and corepack</id>
+								<id>install node and npm</id>
 								<goals>
-									<goal>install-node-and-corepack</goal>
+									<goal>install-node-and-npm</goal>
 								</goals>
 							</execution>
 							<!-- download Node.js dependencies -->
 							<execution>
 								<id>npm install</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
-								<configuration>
-									<arguments>npm install</arguments>
-								</configuration>
 							</execution>
 							<!-- compile the react client to the web directory -->
 							<execution>
 								<id>npm run build</id>
 								<goals>
-									<goal>corepack</goal>
+									<goal>npm</goal>
 								</goals>
 								<configuration>
 									<arguments>npm run build</arguments>
