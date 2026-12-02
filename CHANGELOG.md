@@ -3,8 +3,20 @@
 ## [Unreleased] - v16 branch
 
 ### General
+- Made album art filenames configurable via the folder_thumbnail_names config option
+- Added UseRendererProfileForBrowsing config option for when authentication is disabled in 3-box setup
+- Added resource variant support, which offers Original and supported fixed-format resources for audio and video files and web streams
+- Added support for transcoding to OGG (Vorbis) or FLAC audio
 - Fixed copying web streams between M3U playlists via UPnP, preserving their title and playlist metadata
 - Added `#DBIDRESOURCE:` entries to local M3U playlists for virtual library resources such as MusicBrainz and Discogs albums
+- Fixed playlist prioritization
+- Increased speed of metadata API lookups
+- Improved validation of metadata API lookups
+- Added gradual stepoff for failed lookup retries
+- Fixed parsing of embedded cover art
+- Fixed unnecessary transcoding of supported web streams (#6504)
+- Fixed YouTube support
+- Fixed DLNA seek flags for chunked transcoding, which should improve transcoded video support on some renderers
 
 ## [Unreleased]
 
