@@ -2,13 +2,12 @@ name: Build releases
 
 on:
   push:
-    branches:
-      - main
     tags:
       - '*'
 
 jobs:
   appimage:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +38,7 @@ jobs:
           name: AppImage
           path: 'dist'
   docker-ubuntu:
+    if: github.ref_name == 'main'
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
@@ -71,6 +71,7 @@ jobs:
       - name: Publish images
         run: mvn -P docker-ubuntu install -DskipTests=true
   docker-alpine:
+    if: github.ref_name == 'main'
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
