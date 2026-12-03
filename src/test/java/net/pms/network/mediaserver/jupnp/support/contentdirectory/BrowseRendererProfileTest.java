@@ -136,7 +136,7 @@ class BrowseRendererProfileTest {
 			assertFalse(catalog.supportsTranscodeFolder());
 			assertFalse(stream.supportsTranscodeFolder());
 			for (String xml : descriptions(stream)) {
-				assertEquals("http-get:*:video/mpeg:*", videoProtocolInfo(xml));
+				assertEquals("http-get:*:video/mpeg:DLNA.ORG_CI=0", videoProtocolInfo(xml));
 				assertFalse(xml.contains("_transcoded_to"));
 			}
 		} finally {
