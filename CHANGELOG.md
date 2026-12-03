@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [15.11.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.10.0...15.11.0) (2026-12-04)
+
 ### General
 - Scan newly shared folders in the background (thanks, Rafael Santos!)
 - Improved support for 3D videos (thanks, Daniel Ramos!)
