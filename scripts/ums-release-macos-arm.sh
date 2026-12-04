@@ -17,5 +17,13 @@ rm -rf target
 
 mvn -P macos-arm package -DskipTests=true
 
+umsVersion=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+
+sed -i -e "s/UMS_VERSION/$umsVersion/g" ./gon-config-prebuild.json
+sed -i -e "s/UMS_VERSION/$umsVersion/g" ./gon-config-build-arm.json
+
 ./scripts/dependencies/gon ./gon-config-prebuild.json
 ./scripts/dependencies/gon ./gon-config-build-arm.json
+
+sed -i -e "s/$umsVersion/UMS_VERSION/g" ./gon-config-prebuild.json
+sed -i -e "s/$umsVersion/UMS_VERSION/g" ./gon-config-build-arm.json
