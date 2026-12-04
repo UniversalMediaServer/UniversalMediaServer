@@ -189,12 +189,14 @@ public class MediaMonitor extends LocalizedStoreContainer {
 		double triggerPlayTime = fileDuration * CONFIGURATION.getResumeBackFactor();
 
 		// First, set the total amount of real time that has passed since the video was started
-		double elapsed = 0D;
+		double playTime = 0D;
 		if (lastStartSystemTimeUser > 0D) {
-			elapsed = (now - lastStartSystemTimeUser) / 1000D;
+			playTime = Math.max(0D, (now - lastStartSystemTimeUser) / 1000D);
 		}
 
-		// Add the start offset requested by the renderer
+		// The requested offset estimates playback position, not time spent watching.
+		// Keep it separate so a short preview near the end cannot satisfy the minimum play time.
+		double elapsed = playTime;
 		if (lastStartPosition > 0D) {
 			elapsed += lastStartPosition;
 		}
@@ -209,19 +211,17 @@ public class MediaMonitor extends LocalizedStoreContainer {
 			LOGGER.trace("   lastStartSystemTimeUser: " + lastStartSystemTimeUser);
 			LOGGER.trace("   minimum play time: " + minimumPlayTime);
 			LOGGER.trace("   triggered fully played time: " + triggerPlayTime);
+			LOGGER.trace("   actual play time: " + playTime);
 			LOGGER.trace("   elapsed: " + elapsed);
 		}
 
 		int userId = renderer.getAccountUserId();
 		/**
 		 * Only mark the file as fully played if more than 92% (default) of the
-		 * duration has elapsed since it started playing.
+		 * duration has elapsed since it started playing, and playback itself has
+		 * lasted longer than the minimum play time, regardless of the seek offset.
 		 */
-		if (
-			fileDuration == 0 ||
-			elapsed > minimumPlayTime &&
-			elapsed >= triggerPlayTime
-		) {
+		if (isFullyPlayed(fileDuration, playTime, elapsed, minimumPlayTime, triggerPlayTime)) {
 			LOGGER.trace("final decision: fully played");
 			StoreResource fileParent = realFile.getParent();
 			if (fileParent == null) {
@@ -293,6 +293,14 @@ public class MediaMonitor extends LocalizedStoreContainer {
 			MediaStatusStore.setLastPlayed(fullPathToFile, userId, elapsed);
 			LOGGER.trace("final decision: not fully played");
 		}
+	}
+
+	/**
+	 * Applies the minimum viewing time independently of the estimated playback
+	 * position. Unknown duration must not bypass this safeguard either.
+	 */
+	static boolean isFullyPlayed(double fileDuration, double playTime, double playbackPosition, int minimumPlayTime, double triggerPlayTime) {
+		return playTime > minimumPlayTime && (fileDuration == 0 || playbackPosition >= triggerPlayTime);
 	}
 
 	private static void fileWillMove(String fullPathToFile, String fullPathToNewFile) {
