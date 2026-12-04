@@ -2722,12 +2722,12 @@
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
 										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
-										<get src="https://www.osxexperts.net/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
+										<get src="https://www.universalmediaserver.com/binaries/osx/arm/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm"></unzip>
 
 										<!-- Copy and verify FFmpeg binary -->
 										<copy file="${project.basedir}/target/ffmpeg-macos-arm/ffmpeg" tofile="${project.binaries}/osx/arm/ffmpeg" overwrite="true" />
-										<checksum file="${project.binaries}/osx/arm/ffmpeg" property="9a08d61f9328e8164ba560ee7a79958e357307fcfeea6fe626b7d66cdc287028" verifyProperty="isFfmpegChecksumValid" algorithm="SHA-256" />
+										<checksum file="${project.binaries}/osx/arm/ffmpeg" property="937fe492095c1756eb831bf7c20c255aa1ba4f97520c2035815a34a7b893e05d" verifyProperty="isFfmpegChecksumValid" algorithm="SHA-256" />
 										<fail message="FFmpeg checksum validation failed"><condition><not><istrue value="${isFfmpegChecksumValid}" /></not></condition></fail>
 
 										<get src="${project.binaries-base}/osx/10.15/flac" dest="${project.binaries}/osx/10.15/flac" usetimestamp="true" />
@@ -2969,12 +2969,12 @@
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
 										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
-										<get src="https://www.osxexperts.net/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
+										<get src="https://www.universalmediaserver.com/binaries/osx/arm/ffmpeg81arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-arm.zip" dest="${project.basedir}/target/ffmpeg-macos-arm"></unzip>
 
 										<!-- Copy and verify FFmpeg binary -->
 										<copy file="${project.basedir}/target/ffmpeg-macos-arm/ffmpeg" tofile="${project.binaries}/osx/arm/ffmpeg" overwrite="true" />
-										<checksum file="${project.binaries}/osx/arm/ffmpeg" property="9a08d61f9328e8164ba560ee7a79958e357307fcfeea6fe626b7d66cdc287028" verifyProperty="isFfmpegChecksumValid" algorithm="SHA-256" />
+										<checksum file="${project.binaries}/osx/arm/ffmpeg" property="937fe492095c1756eb831bf7c20c255aa1ba4f97520c2035815a34a7b893e05d" verifyProperty="isFfmpegChecksumValid" algorithm="SHA-256" />
 										<fail message="FFmpeg checksum validation failed"><condition><not><istrue value="${isFfmpegChecksumValid}" /></not></condition></fail>
 
 										<get src="${project.binaries-base}/osx/10.15/flac" dest="${project.binaries}/osx/10.15/flac" usetimestamp="true" />
