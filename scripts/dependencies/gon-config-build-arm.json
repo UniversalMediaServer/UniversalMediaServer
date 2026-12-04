@@ -1,6 +1,6 @@
 {
     "source" : [
-        "./target/ums-14.1.0-distribution/Universal Media Server.app"
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app"
     ],
     "bundle_id" : "com.universalmediaserver.ums",
     "apple_id": {
@@ -14,7 +14,7 @@
         "deep": true
     },
     "dmg" :{
-        "output_path": "UMS-macOS-14.1.0-arm.dmg",
+        "output_path": "UMS-macOS-UMS_VERSION-arm.dmg",
         "volume_name": "Universal Media Server"
     }
 }
