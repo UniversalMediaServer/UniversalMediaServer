@@ -1,15 +1,15 @@
 {
     "source" : [
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/dcraw",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/ffmpeg",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/flac",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/mencoder",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/mplayer",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/tsMuxeR",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Resources/osx/youtube-dl",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/MacOS/UMS",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/PlugIns/liberica-jre-17.jre/Contents/MacOS/libjli.dylib",
-        "./target/ums-14.1.0-distribution/Universal Media Server.app/Contents/Java/ums-14.1.0-jar-with-dependencies.jar"
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/dcraw",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/ffmpeg",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/flac",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/mencoder",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/mplayer",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/tsMuxeR",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Resources/osx/youtube-dl",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/MacOS/UMS",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/PlugIns/liberica-jre-17.jre/Contents/MacOS/libjli.dylib",
+        "./target/ums-UMS_VERSION-distribution/Universal Media Server.app/Contents/Java/ums-UMS_VERSION-jar-with-dependencies.jar"
     ],
     "bundle_id" : "com.universalmediaserver.ums",
     "apple_id": {

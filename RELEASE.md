@@ -41,13 +41,11 @@ There are a number of manual steps involved in a new version release. This list 
 
      For 2 of the 3 types of macOS releases (pre-10.15 and default), I use an older Intel MacBook with x86_64 architecture. This also requires signing with my paid Apple Developer account, which I sign with our forked version of the [Gon](https://github.com/UniversalMediaServer/gon) project since the original project is archived. That requires some setup that should be documented in this file.
 
-     I also do the Docker release from that Intel MacBook.
-
      The script for the two paragraphs above is [ums-release-macos-intel.sh](./scripts/ums-release-macos-intel.sh), and it contains its own setup instructions to elaborate on this.
 
      For the remaining macOS release (ARM) I use a newer MacBook Pro with an M1 chip, which also uses Gon for signing/notarizing, and the [ums-release-macos-arm.sh](./scripts/ums-release-macos-arm.sh) script.
 
-     Lastly, download the AppImage release from GitHub Actions by going to the `Build releases` workflow run for the tag. Unzip the folder, and the two files contained in it can be uploaded in the next step.
+     Lastly, download the AppImage release from GitHub Actions by going to the `Build releases` workflow run for the tag. Unzip the folder, and the two files contained in it can be uploaded in the next step. GitHub Actions also builds and publishes the Docker images to Docker Hub.
 
 1. Upload the releases to Patreon
 
