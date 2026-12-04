@@ -3,6 +3,7 @@
 ## [Unreleased] - v16 branch
 
 ### General
+- Added UPnP search for web radio in AudioAddict and server playlists by class and station name
 - Made album art filenames configurable via the folder_thumbnail_names config option
 - Added UseRendererProfileForBrowsing config option for when authentication is disabled in 3-box setup
 - Added resource variant support, which offers Original and supported fixed-format resources for audio and video files and web streams
