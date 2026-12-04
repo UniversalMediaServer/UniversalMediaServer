@@ -57,6 +57,7 @@ import net.pms.PMS;
 import net.pms.configuration.RendererConfiguration;
 import net.pms.configuration.RendererConfigurations;
 import net.pms.dlna.DidlHelper;
+import net.pms.network.mediaserver.handlers.AudioBroadcastSearch;
 import net.pms.network.mediaserver.handlers.BaseSearchRequestHandler;
 import net.pms.network.mediaserver.handlers.DbSearchRequestHandler;
 import net.pms.network.mediaserver.handlers.LuceneSearchRequestHandler;
@@ -953,6 +954,15 @@ public class UmsContentDirectoryService {
 			return null;
 		}
 
+		AudioBroadcastSearch broadcastSearch = AudioBroadcastSearch.forRequest(searchRequest);
+		if (broadcastSearch != null) {
+			List<StoreResource> matches = broadcastSearch.findMatches(renderer.getMediaStore());
+			int fromIndex = Math.min(searchRequest.getStartingIndex(), matches.size());
+			int requestedCount = searchRequest.getRequestedCount();
+			int toIndex = requestedCount == 0 ? matches.size() : fromIndex + Math.min(requestedCount, matches.size() - fromIndex);
+			return createSearchResult(renderer, searchRequest, matches.subList(fromIndex, toIndex), matches.size());
+		}
+
 		try {
 			BaseSearchRequestHandler searchRequestHandler = null;
 			if (renderer.getUmsConfiguration().useLuceneSearch()) {
@@ -970,20 +980,7 @@ public class UmsContentDirectoryService {
 			List<StoreResource> resultResources = searchRequestHandler.getLibraryResourceFromSQL(renderer);
 			LOGGER.debug("  - resultset Elements count : {}", resultResources.size());
 
-			long containerUpdateID = MediaStoreIds.getSystemUpdateId().getValue();
-			LOGGER.trace("Creating DIDL result");
-			String result;
-			if (renderer.getUmsConfiguration().isUpnpJupnpDidl()) {
-				result = getJUPnPDidlResults(resultResources, searchRequest.getFilter());
-			} else {
-				result = DidlHelper.getDidlResults(resultResources);
-			}
-			LOGGER.trace("DIDL result created");
-			if (renderer.getUmsConfiguration().isUpnpDebugMediaServer()) {
-				logDidlLiteResult(result);
-			}
-			LOGGER.trace("Returning search result");
-			return new SearchResult(result, resultResources.size(), totalMatches, containerUpdateID);
+			return createSearchResult(renderer, searchRequest, resultResources, totalMatches);
 		} catch (Exception e) {
 			LOGGER.warn("error transforming searchCriteria to SQL. Fallback to content browsing ...", e);
 			SortCriterion[] criteria = new SortCriterion[] {
@@ -998,6 +995,20 @@ public class UmsContentDirectoryService {
 					renderer
 			);
 		}
+	}
+
+	private SearchResult createSearchResult(Renderer renderer, SearchRequest request, List<StoreResource> matches, int totalMatches) {
+		long updateId = MediaStoreIds.getSystemUpdateId().getValue();
+		String result;
+		if (renderer.getUmsConfiguration().isUpnpJupnpDidl()) {
+			result = getJUPnPDidlResults(matches, request.getFilter());
+		} else {
+			result = DidlHelper.getDidlResults(matches);
+		}
+		if (renderer.getUmsConfiguration().isUpnpDebugMediaServer()) {
+			logDidlLiteResult(result);
+		}
+		return new SearchResult(result, matches.size(), totalMatches, updateId);
 	}
 
 	private SearchResult searchToBrowse(

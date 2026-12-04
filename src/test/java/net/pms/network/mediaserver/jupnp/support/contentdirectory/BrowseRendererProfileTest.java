@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.StringReader;
 import java.lang.reflect.Field;
@@ -12,6 +13,7 @@ import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Timer;
 import java.util.UUID;
 import javax.xml.parsers.DocumentBuilderFactory;
 import net.pms.PMS;
@@ -20,6 +22,8 @@ import net.pms.configuration.RendererConfigurations;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.dlna.DidlHelper;
 import net.pms.encoders.TranscodingSettings;
+import net.pms.external.audioaddict.Platform;
+import net.pms.formats.Format;
 import net.pms.media.MediaInfo;
 import net.pms.media.audio.MediaAudio;
 import net.pms.media.video.MediaVideo;
@@ -29,11 +33,18 @@ import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
 import net.pms.store.MediaInfoStore;
+import net.pms.store.MediaStore;
 import net.pms.store.StoreContainer;
+import net.pms.store.container.PlaylistFolder;
+import net.pms.store.container.audioaddict.AudioAddictRadioStream;
+import net.pms.store.item.WebAudioStream;
 import net.pms.store.item.WebVideoStream;
 import org.jupnp.model.message.Connection;
 import org.jupnp.model.message.UpnpHeaders;
 import org.jupnp.model.profile.RemoteClientInfo;
+import org.jupnp.model.types.UnsignedIntegerFourBytes;
+import org.jupnp.support.contentdirectory.ContentDirectoryException;
+import org.jupnp.support.model.SearchResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -185,6 +196,75 @@ class BrowseRendererProfileTest {
 		assertNotNull(stream.getMediaInfo());
 		assertTrue(stream.getMediaInfo().isMediaParsed());
 		assertFalse(stream.isTranscoded());
+	}
+
+	@Test
+	void searchesPlayableBroadcastsAndPagesTheMatches() throws Exception {
+		Renderer renderer = ControlPoint.getRenderer();
+		renderer.getUmsConfiguration().setResume(false);
+		renderer.getUmsConfiguration().getConfiguration().setProperty("code_enable", false);
+		MediaStore store = renderer.getMediaStore();
+		PlaylistFolder playlist = new PlaylistFolder(renderer, "Radio test", "radio-search-test.m3u", Format.AUDIO);
+		playlist.setDiscovered(true);
+		store.addChild(playlist);
+		UmsContentDirectoryService service = new UmsContentDirectoryService();
+		Field timer = UmsContentDirectoryService.class.getDeclaredField("systemUpdateIdTimer");
+		timer.setAccessible(true);
+		try {
+			AudioAddictRadioStream jazz = new AudioAddictRadioStream(renderer, "Jazz Live", "http://127.0.0.1/jazz.mp3", null, Platform.RADIO_TUNES, 1);
+			AudioAddictRadioStream duplicate = new AudioAddictRadioStream(renderer, "Jazz Live", "http://127.0.0.1/jazz.mp3", null, Platform.RADIO_TUNES, 1);
+			WebAudioStream other = new WebAudioStream(renderer, "Smooth Jazz", "http://127.0.0.1/smooth.mp3", null);
+			WebAudioStream recording = new WebAudioStream(renderer, "Recorded Jazz", "http://127.0.0.1/recording.mp3", null);
+			for (WebAudioStream stream : List.of(jazz, duplicate, other, recording)) {
+				MediaInfo media = new MediaInfo();
+				media.setMimeType("audio/mpeg");
+				media.setMediaParser("STATIC");
+				MediaAudio audio = new MediaAudio();
+				audio.setCodec("mp3");
+				media.addAudioTrack(audio);
+				if (stream == recording) {
+					media.setSize(8192);
+					media.setDuration(24.0);
+				}
+				stream.setMediaInfo(media);
+				playlist.addChild(stream);
+			}
+
+			String criteria = "(upnp:class derivedfrom \"object.item.audioItem.audioBroadcast\" and dc:title contains \"jAzZ\")";
+			SearchResult first = service.search(playlist.getResourceId(), criteria, "*", new UnsignedIntegerFourBytes(0),
+					new UnsignedIntegerFourBytes(1), "+dc:title", request("nextcp/2.0"));
+			assertEquals(2, first.getTotalMatchesLong());
+			assertEquals(1, first.getCountLong());
+			assertTrue(first.getResult().contains("object.item.audioItem.audioBroadcast"), first.getResult());
+			assertTrue(first.getResult().contains("Jazz Live"), first.getResult());
+			assertTrue(first.getResult().contains("/" + jazz.getResourceId() + "/"), first.getResult());
+			assertFalse(first.getResult().contains("Smooth Jazz"), first.getResult());
+
+			SearchResult rest = service.search(playlist.getResourceId(), criteria, "*", new UnsignedIntegerFourBytes(1),
+					new UnsignedIntegerFourBytes(0), "+dc:title", request("nextcp/2.0"));
+			assertEquals(2, rest.getTotalMatchesLong());
+			assertEquals(1, rest.getCountLong());
+			assertTrue(rest.getResult().contains("Smooth Jazz"), rest.getResult());
+			assertFalse(rest.getResult().contains("Recorded Jazz"), rest.getResult());
+
+			String byTitle = "(dc:title = \"Jazz Live\") and (upnp:class = \"object.item.audioItem.audioBroadcast\")";
+			SearchResult exact = service.search("0", byTitle, "*", new UnsignedIntegerFourBytes(0),
+					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0"));
+			assertEquals(1, exact.getTotalMatchesLong());
+
+			SearchResult beyond = service.search(playlist.getResourceId(), criteria, "*", new UnsignedIntegerFourBytes(10),
+					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0"));
+			assertEquals(0, beyond.getCountLong());
+			assertEquals(2, beyond.getTotalMatchesLong());
+
+			ContentDirectoryException unsupported = assertThrows(ContentDirectoryException.class, () -> service.search(
+					playlist.getResourceId(), criteria.replace(" and ", " or "), "*", new UnsignedIntegerFourBytes(0),
+					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0")));
+			assertEquals(708, unsupported.getErrorCode());
+		} finally {
+			((Timer) timer.get(service)).cancel();
+			store.removeChild(playlist);
+		}
 	}
 
 	private Renderer associateSony(boolean denied) throws Exception {
