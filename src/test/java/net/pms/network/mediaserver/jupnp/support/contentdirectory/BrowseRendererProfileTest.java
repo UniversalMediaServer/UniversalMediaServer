@@ -36,6 +36,7 @@ import net.pms.store.MediaInfoStore;
 import net.pms.store.MediaStore;
 import net.pms.store.StoreContainer;
 import net.pms.store.container.PlaylistFolder;
+import net.pms.store.container.audioaddict.AudioAddictEvents;
 import net.pms.store.container.audioaddict.AudioAddictRadioStream;
 import net.pms.store.item.WebAudioStream;
 import net.pms.store.item.WebVideoStream;
@@ -207,6 +208,13 @@ class BrowseRendererProfileTest {
 		PlaylistFolder playlist = new PlaylistFolder(renderer, "Radio test", "radio-search-test.m3u", Format.AUDIO);
 		playlist.setDiscovered(true);
 		store.addChild(playlist);
+		AudioAddictEvents events = new AudioAddictEvents(renderer, Platform.DI_FM) {
+			@Override
+			public synchronized void discoverChildren() {
+				throw new AssertionError("Broadcast search must not load on-demand content");
+			}
+		};
+		store.addChild(events);
 		UmsContentDirectoryService service = new UmsContentDirectoryService();
 		Field timer = UmsContentDirectoryService.class.getDeclaredField("systemUpdateIdTimer");
 		timer.setAccessible(true);
@@ -252,6 +260,10 @@ class BrowseRendererProfileTest {
 					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0"));
 			assertEquals(1, exact.getTotalMatchesLong());
 
+			SearchResult onDemand = service.search(events.getResourceId(), byTitle, "*", new UnsignedIntegerFourBytes(0),
+					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0"));
+			assertEquals(0, onDemand.getTotalMatchesLong());
+
 			SearchResult beyond = service.search(playlist.getResourceId(), criteria, "*", new UnsignedIntegerFourBytes(10),
 					new UnsignedIntegerFourBytes(0), "", request("nextcp/2.0"));
 			assertEquals(0, beyond.getCountLong());
@@ -263,6 +275,7 @@ class BrowseRendererProfileTest {
 			assertEquals(708, unsupported.getErrorCode());
 		} finally {
 			((Timer) timer.get(service)).cancel();
+			store.removeChild(events);
 			store.removeChild(playlist);
 		}
 	}

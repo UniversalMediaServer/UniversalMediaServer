@@ -35,8 +35,16 @@ import net.pms.store.container.PlaylistFolder;
 import net.pms.store.container.RealFolder;
 import net.pms.store.container.UmsPlaylist;
 import net.pms.store.container.VirtualFolder;
+import net.pms.store.container.audioaddict.AudioAddictEpisodeChunk;
+import net.pms.store.container.audioaddict.AudioAddictEvents;
+import net.pms.store.container.audioaddict.AudioAddictFollowedPlaylists;
+import net.pms.store.container.audioaddict.AudioAddictNetwork;
+import net.pms.store.container.audioaddict.AudioAddictNetworkFilter;
 import net.pms.store.container.audioaddict.AudioAddictPlatform;
+import net.pms.store.container.audioaddict.AudioAddictPlaylists;
+import net.pms.store.container.audioaddict.AudioAddictRadio;
 import net.pms.store.container.audioaddict.AudioAddictRadioStream;
+import net.pms.store.container.audioaddict.AudioAddictShowEpisodes;
 import org.jupnp.support.contentdirectory.ContentDirectoryErrorCode;
 import org.jupnp.support.contentdirectory.ContentDirectoryException;
 import org.jupnp.support.model.SortCriterion;
@@ -119,7 +127,9 @@ public final class AudioBroadcastSearch {
 		}
 		Comparator<StoreResource> order = sortOrder();
 		List<StoreResource> matches = new ArrayList<>();
-		collect(store, scope, isInAudioAddict(scope), new HashSet<>(), new HashSet<>(), matches);
+		if (!(scope instanceof AudioAddictEvents || scope instanceof AudioAddictShowEpisodes || scope instanceof AudioAddictEpisodeChunk)) {
+			collect(store, scope, new HashSet<>(), new HashSet<>(), matches);
+		}
 		matches.sort(order);
 		return matches;
 	}
@@ -146,7 +156,7 @@ public final class AudioBroadcastSearch {
 		return order;
 	}
 
-	private void collect(MediaStore store, StoreContainer container, boolean audioAddict, Set<String> playlists,
+	private void collect(MediaStore store, StoreContainer container, Set<String> playlists,
 			Set<String> channels, List<StoreResource> matches) {
 		if (container instanceof PlaylistFolder && !playlists.add(container.getSystemName())) {
 			return;
@@ -154,11 +164,10 @@ public final class AudioBroadcastSearch {
 		for (StoreResource child : store.getResources(container.getResourceId(), true)) {
 			if (child instanceof StoreContainer folder) {
 				// The media library already lists indexed playlists. Do not walk the shared filesystem.
-				boolean inAudioAddict = audioAddict || folder instanceof AudioAddictPlatform;
-				if (inAudioAddict || folder instanceof MediaLibrary || folder instanceof PlaylistFolder || folder instanceof UmsPlaylist ||
+				if (isAudioAddictBroadcastFolder(folder) || folder instanceof MediaLibrary || folder instanceof PlaylistFolder || folder instanceof UmsPlaylist ||
 						folder.getClass() == StoreContainer.class || folder instanceof VirtualFolder && !(folder instanceof RealFolder) ||
 						containsPlaylistLibrary(folder, store.getMediaLibrary())) {
-					collect(store, folder, inAudioAddict, playlists, channels, matches);
+					collect(store, folder, playlists, channels, matches);
 				}
 			} else if (child instanceof StoreItem item && isMatchingBroadcast(store, item) && isNewChannel(item, channels)) {
 				matches.add(item);
@@ -186,13 +195,10 @@ public final class AudioBroadcastSearch {
 		return exactTitle ? itemTitle.equals(title) : itemTitle.contains(title);
 	}
 
-	private static boolean isInAudioAddict(StoreContainer container) {
-		for (StoreContainer parent = container; parent != null; parent = parent.getParent()) {
-			if (parent instanceof AudioAddictPlatform) {
-				return true;
-			}
-		}
-		return false;
+	private static boolean isAudioAddictBroadcastFolder(StoreContainer folder) {
+		// Radio and curated playlists can carry live streams. On-demand episode discovery fetches content from the provider.
+		return folder instanceof AudioAddictPlatform || folder instanceof AudioAddictNetwork || folder instanceof AudioAddictRadio ||
+				folder instanceof AudioAddictNetworkFilter || folder instanceof AudioAddictPlaylists || folder instanceof AudioAddictFollowedPlaylists;
 	}
 
 	private static boolean containsPlaylistLibrary(StoreContainer folder, MediaLibrary library) {
