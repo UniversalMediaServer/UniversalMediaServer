@@ -44,6 +44,7 @@ import net.pms.image.BufferedImageFilterChain;
 import net.pms.image.ImagesUtil;
 import net.pms.io.OutputParams;
 import net.pms.io.ProcessWrapper;
+import net.pms.io.SizeLimitInputStream;
 import net.pms.media.MediaInfo;
 import net.pms.media.MediaType;
 import net.pms.media.subtitle.MediaSubtitle;
@@ -815,9 +816,25 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 								inputStream = new FileInputStream(sub.getExternalFile());
 							}
 							LOGGER.trace("Loading external subtitles file: {}", sub.getName());
-							ByteRange range = getRange(req.getHeader("Range"), inputStream.available());
-							if (range.getStart() != 0 || range.getEnd() != 0) {
-								status = 206;
+							resp.setHeader("Accept-Ranges", "bytes");
+							String rangeHeader = req.getHeader("Range");
+							// Only single ranges are supported, other requests get the whole file
+							if (rangeHeader != null && !rangeHeader.contains(",")) {
+								long length = inputStream.available();
+								List<ByteRange> ranges = parseRanges(rangeHeader, length);
+								if (!ranges.isEmpty()) {
+									ByteRange range = ranges.get(0);
+									inputStream.skipNBytes(range.getStart());
+									inputStream = new SizeLimitInputStream(inputStream, range.getEnd() - range.getStart() + 1);
+									resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + range.getEnd() + "/" + length);
+									status = 206;
+								} else if (!parseRanges(rangeHeader, Long.MAX_VALUE).isEmpty()) {
+									// Well formed, but starts beyond the end of the file
+									inputStream.close();
+									resp.setHeader("Content-Range", "bytes */" + length);
+									respond(req, resp, null, 416, null);
+									return;
+								}
 							}
 						} catch (IOException ioe) {
 							LOGGER.debug("Couldn't load external subtitles file: {}\nCause: {}", sub.getName(), ioe.getMessage());
