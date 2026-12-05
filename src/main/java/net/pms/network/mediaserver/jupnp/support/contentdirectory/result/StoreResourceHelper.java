@@ -296,7 +296,7 @@ public class StoreResourceHelper {
 		result.setTitle(renderer.getDcTitle(title, item.getDisplayNameSuffix(), item));
 
 		if (renderer.isSamsung() && item instanceof RealFile && item.getMediaStatus() != null) {
-			LOGGER.debug("Setting bookmark for {} => {}", title, item.getMediaStatus().getBookmark());
+			LOGGER.trace("Including bookmark in DIDL metadata for {}: {}", title, item.getMediaStatus().getBookmark());
 			result.addProperty(new SEC.DcmInfo(String.format("CREATIONDATE=0,FOLDER=%s,BM=%d", title, item.getMediaStatus().getBookmark())));
 		}
 
