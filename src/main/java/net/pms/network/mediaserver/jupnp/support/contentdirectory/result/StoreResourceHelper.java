@@ -622,6 +622,11 @@ public class StoreResourceHelper {
 
 			if (variants) {
 				for (Res res : ResourceVariants.resources(item)) {
+					if (res.getValue().getPath().contains("/variant/original/") &&
+							renderer.getUmsConfiguration().isUpnpCdsWrite() &&
+							renderer.getUmsConfiguration().isAnonymousDevicesWrite()) {
+						res.setImportUri(URI.create(MediaServer.getURL() + "/import?id=" + item.getId()));
+					}
 					result.addResource(res);
 				}
 			} else if (!directYouTube) {

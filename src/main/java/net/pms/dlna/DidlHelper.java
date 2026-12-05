@@ -535,6 +535,11 @@ public class DidlHelper extends DlnaHelper {
 				for (Res variant : ResourceVariants.resources(item)) {
 					openTag(sb, "res");
 					addAttribute(sb, "protocolInfo", variant.getProtocolInfo());
+					if (variant.getValue().getPath().contains("/variant/original/") &&
+							renderer.getUmsConfiguration().isUpnpCdsWrite() &&
+							renderer.getUmsConfiguration().isAnonymousDevicesWrite()) {
+						addAttribute(sb, "importUri", MediaServer.getURL() + "/import?id=" + item.getId());
+					}
 					if (variant.getDuration() != null) {
 						addAttribute(sb, "duration", variant.getDuration());
 					}

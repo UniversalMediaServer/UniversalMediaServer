@@ -123,6 +123,33 @@ class ResourceVariantsTest {
 	}
 
 	@Test
+	void bothDidlGeneratorsAdvertiseImportOnlyWhenWritesAreEnabled() throws Exception {
+		var config = ControlPoint.getRenderer().getUmsConfiguration();
+		boolean previousCds = config.isUpnpCdsWrite();
+		boolean previousAnonymous = config.isAnonymousDevicesWrite();
+		try {
+			for (boolean allowed : List.of(false, true)) {
+				config.setUpnpCdsWrite(allowed);
+				config.setAnonymousDevicesWrite(allowed);
+				for (String xml : List.of(DidlHelper.getDidlResults(List.of(source)),
+						new Result().addItem(StoreResourceHelper.getItem(source, "*")).toString())) {
+					var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+					var resources = document.getElementsByTagName("res");
+					for (int i = 0; i < resources.getLength(); i++) {
+						Element resource = (Element) resources.item(i);
+						if (resource.getTextContent().contains("/variant/original/")) {
+							assertEquals(allowed, resource.getAttribute("importUri").contains("/import?id=123"), xml);
+						}
+					}
+				}
+			}
+		} finally {
+			config.setUpnpCdsWrite(previousCds);
+			config.setAnonymousDevicesWrite(previousAnonymous);
+		}
+	}
+
+	@Test
 	void fixedTranscodingDeclaresConversionEvenWhenMimeTypeMatchesOriginal() {
 		assertEquals("http-get:*:audio/flac:DLNA.ORG_CI=0",
 			ResourceVariants.protocolInfo(source, ResourceVariant.ORIGINAL).toString());
