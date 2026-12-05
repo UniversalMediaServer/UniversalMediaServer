@@ -25,18 +25,24 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.pms.configuration.RendererConfigurations;
 import net.pms.dlna.DLNAImageInputStream;
 import net.pms.dlna.DLNAImageProfile;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.dlna.protocolinfo.PanasonicDmpProfiles;
 import net.pms.encoders.HlsHelper;
+import net.pms.encoders.ResourceVariantHls;
 import net.pms.encoders.ImageEngine;
 import net.pms.formats.Format;
 import net.pms.formats.v2.SubtitleType;
@@ -51,17 +57,27 @@ import net.pms.network.HTTPResource;
 import net.pms.network.StartStopListener;
 import net.pms.network.mediaserver.MediaServer;
 import net.pms.network.mediaserver.MediaServerRequest;
+import net.pms.network.mediaserver.MediaServerRequestType;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.DlnaHelper;
+import net.pms.parsers.YoutubeParser;
 import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
 import net.pms.service.Services;
 import net.pms.service.sleep.SleepManager;
+import net.pms.store.IcyMetadataSource;
 import net.pms.store.MediaStoreIds;
+import net.pms.store.ResourceVariant;
+import net.pms.store.ResourceVariants;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
+import net.pms.store.ThumbnailStore;
+import net.pms.store.item.ResourceVariantItem;
+import net.pms.store.item.WebStream;
 import net.pms.util.ByteRange;
 import net.pms.util.FullyPlayed;
 import net.pms.util.Range;
+import net.pms.util.SortedHeaderMap;
 import net.pms.util.StringUtil;
 import net.pms.util.SubtitleUtils;
 import net.pms.util.TimeRange;
@@ -74,7 +90,7 @@ import org.slf4j.LoggerFactory;
  *
  * It serve media stream, thumbnails and subtitles for media items.
  */
-@WebServlet(name = "MEDIA HTTP SERVER", urlPatterns = {"/ums"}, displayName = "Media Server Servlet")
+@WebServlet(name = "MEDIA HTTP SERVER", urlPatterns = { "/ums" }, displayName = "Media Server Servlet")
 public class MediaServerServlet extends MediaServerHttpServlet {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(MediaServerServlet.class);
@@ -83,6 +99,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 	private static final String HEAD = "HEAD";
 	private static final int BUFFER_SIZE = 8 * 1024;
 	private static final String HTTP_HEADER_RANGE_PREFIX = "bytes=";
+	private static final Pattern YOUTUBE_BYTE_RANGE = Pattern.compile("bytes=(?:[0-9]+-[0-9]*|-[0-9]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern YOUTUBE_CONTENT_RANGE = Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+)");
 
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
@@ -95,7 +113,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			String uri = req.getRequestURI();
 			MediaServerRequest mediaServerRequest = new MediaServerRequest(uri);
 			if (mediaServerRequest.isBadRequest()) {
-				//Bad Request
+				// Bad Request
 				if (LOGGER.isTraceEnabled()) {
 					logHttpServletRequest(req, "");
 				}
@@ -103,43 +121,63 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				return;
 			}
 
-			//find renderer by uuid
-			renderer = ConnectedRenderers.getUuidRenderer(mediaServerRequest.getUuid());
+			if (CONFIGURATION.isAuthenticationEnabled()) {
+				// Authentication enabled: the renderer is bound to the browse
+				// UUID (2-box setup)
+				// and access is filtered per account/renderer.
+				renderer = ConnectedRenderers.getUuidRenderer(mediaServerRequest.getUuid());
 
-			if (renderer == null) {
-				//find renderer by uuid and ip for non registred upnp devices
-				renderer = ConnectedRenderers.getRendererBySocketAddress(getInetAddress(req));
-				if (renderer != null && !mediaServerRequest.getUuid().equals(renderer.getId())) {
-					if (LOGGER.isTraceEnabled()) {
-						LOGGER.trace("Recognized media renderer \"{}\" is not matching UUID \"{}\"", renderer.getRendererName(), mediaServerRequest.getUuid());
+				if (renderer == null) {
+					renderer = ConnectedRenderers.getRendererBySocketAddress(getInetAddress(req));
+					if (renderer != null && !mediaServerRequest.getUuid().equals(renderer.getId())) {
+						if (LOGGER.isTraceEnabled()) {
+							LOGGER.trace("Recognized media renderer \"{}\" is not matching UUID \"{}\"", renderer.getRendererName(),
+								mediaServerRequest.getUuid());
+						}
 					}
-					/**
-					 * here, that mean the originated renderer advised is no more available.
-					 * It may be a caster/proxy control point, so let change to the real renderer.
-					 * fixme : non-renderer should advise a special uuid.
-					 * renderer = null;
-					 */
 				}
-			}
 
-			if (renderer == null) {
-				// If uuid not known, it mean the renderer is not registred
-				if (LOGGER.isTraceEnabled()) {
-					logHttpServletRequest(req, "");
+				if (renderer == null) {
+					// If uuid not known, it mean the renderer is not registred
+					if (LOGGER.isTraceEnabled()) {
+						logHttpServletRequest(req, "");
+					}
+					// Forbidden
+					respondForbidden(req, resp);
+					return;
 				}
-				//Forbidden
-				respondForbidden(req, resp);
-				return;
-			}
 
-			if (!renderer.isAllowed()) {
-				if (LOGGER.isTraceEnabled()) {
-					logHttpServletRequest(req, "", getRendererNameForLogging(req, renderer));
-					LOGGER.trace("Recognized media renderer \"{}\" is not allowed", renderer.getRendererName());
+				if (!renderer.isAllowed()) {
+					if (LOGGER.isTraceEnabled()) {
+						logHttpServletRequest(req, "", getRendererNameForLogging(req, renderer));
+						LOGGER.trace("Recognized media renderer \"{}\" is not allowed", renderer.getRendererName());
+					}
+					// Unauthorized
+					respondUnauthorized(req, resp);
+					return;
 				}
-				//Unauthorized
-				respondUnauthorized(req, resp);
-				return;
+			} else {
+				// Authentication disabled: flexible 3-box UPnP setup. The
+				// browse UUID in the URL
+				// belongs to the control point, not the playback renderer, so
+				// identify the real
+				// renderer just-in-time from the request headers (User-Agent
+				// etc.) and IP.
+				// Transcoding is then resolved for that renderer via its own
+				// media store.
+				SortedHeaderMap headerMap = getHeaderMapFromRequest(req);
+				renderer = ConnectedRenderers.getRendererConfigurationByHeaders(headerMap, getInetAddress(req));
+				if (renderer == null) {
+					// Fallback to IP association
+					renderer = ConnectedRenderers.getRendererBySocketAddress(getInetAddress(req));
+				}
+				if (renderer == null) {
+					if (LOGGER.isTraceEnabled()) {
+						LOGGER.trace("Renderer not identified by header or address, using default renderer. Request headers were: {}",
+							headerMap);
+					}
+					renderer = RendererConfigurations.getDefaultRenderer();
+				}
 			}
 
 			if (req.getHeader("X-PANASONIC-DMP-Profile") != null) {
@@ -153,8 +191,22 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			String method = req.getMethod().toUpperCase();
 
 			if (GET.equals(method) || HEAD.equals(method)) {
+				boolean variantPath = mediaServerRequest.isMediaRequest() &&
+					ResourceVariants.isVariantPath(mediaServerRequest.getOptionalPath());
+				ResourceVariant variant = variantPath ? ResourceVariants.fromPath(mediaServerRequest.getOptionalPath()) : null;
+				if (variantPath && variant == null) {
+					respondNotFound(req, resp);
+					return;
+				}
 				// Get resource
-				StoreResource resource = renderer.getMediaStore().getResource(mediaServerRequest.getResourceId());
+				StoreResource resource = null;
+				if (!CONFIGURATION.isAuthenticationEnabled() && (mediaServerRequest.getRequestType() == MediaServerRequestType.THUMBNAIL ||
+					variantPath) && ControlPoint.getRenderer() != null) {
+					resource = ControlPoint.getRenderer().getMediaStore().getResource(mediaServerRequest.getResourceId());
+				}
+				if (resource == null) {
+					resource = renderer.getMediaStore().getResource(mediaServerRequest.getResourceId());
+				}
 				if (resource == null) {
 					// resource not found
 					respondNotFound(req, resp);
@@ -162,7 +214,29 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				switch (mediaServerRequest.getRequestType()) {
 					case MEDIA -> {
-						sendMediaResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
+						if (variant != null) {
+							if (!(resource instanceof StoreItem source) || !source.isCodeValid(source)) {
+								respondForbidden(req, resp);
+								return;
+							}
+							try {
+								String filename = mediaServerRequest.getOptionalPath().split("/", 3)[2];
+								StoreItem fallback = variant == ResourceVariant.ORIGINAL ?
+									originalTranscodeFallback(source, renderer, mediaServerRequest.getResourceId()) : null;
+								if (fallback != null) {
+									sendMediaResponse(req, resp, renderer, fallback, filename);
+								} else {
+									sendVariantResponse(req, resp, renderer, ResourceVariants.bind(source, renderer, variant), filename);
+								}
+							} catch (IllegalArgumentException e) {
+								respondNotFound(req, resp);
+							} catch (IOException e) {
+								LOGGER.debug("Cannot serve representation {}: {}", variant.getId(), e.getMessage());
+								resp.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+							}
+						} else {
+							sendMediaResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
+						}
 					}
 					case THUMBNAIL -> {
 						sendThumbnailResponse(req, resp, renderer, resource, mediaServerRequest.getOptionalPath());
@@ -171,12 +245,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						sendSubtitlesResponse(req, resp, renderer, resource);
 					}
 					default -> {
-						//Bad Request
+						// Bad Request
 						respondBadRequest(req, resp);
 					}
 				}
 			} else {
-				//Method Not Allowed
+				// Method Not Allowed
 				respondNotAllowed(req, resp);
 			}
 		} catch (IOException e) {
@@ -191,7 +265,32 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 	}
 
-	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, String message, String contentType) throws IOException {
+	static StoreItem originalTranscodeFallback(StoreItem source, Renderer renderer, String resourceId) {
+		Format format = source.getFormat();
+		if (format == null || format.isCompatible(source, renderer) ||
+			source instanceof WebStream && renderer.getFormatConfiguration() != null &&
+			renderer.getFormatConfiguration().supportsMimeType(ResourceVariants.sourceMimeType(source))) {
+			return null;
+		}
+
+		StoreResource deviceResource = source.getDefaultRenderer() == renderer ? source : renderer.getMediaStore().getResource(resourceId);
+		if (deviceResource instanceof StoreItem item && item.isCodeValid(item) && item.isTranscoded()) {
+			LOGGER.debug("Serving the renderer's transcode for {} because {} cannot stream the original", resourceId, renderer.getRendererName());
+			return item;
+		}
+		return null;
+	}
+
+	private SortedHeaderMap getHeaderMapFromRequest(HttpServletRequest req) {
+		SortedHeaderMap headerMap = new SortedHeaderMap();
+		for (String headerField : Collections.list(req.getHeaderNames())) {
+			headerMap.put(headerField, req.getHeader(headerField));
+		}
+		return headerMap;
+	}
+
+	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, String message,
+		String contentType) throws IOException {
 		resp.setHeader("Server", MediaServer.getServerName());
 		resp.setContentType(contentType);
 		if (StringUtils.isEmpty(message)) {
@@ -203,11 +302,13 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			}
 			return;
 		}
-		// A response message was constructed; convert it to data ready to be sent.
+		// A response message was constructed; convert it to data ready to be
+		// sent.
 		byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
 		resp.setContentLength(bytes.length);
 		resp.setStatus(code);
-		// HEAD requests only require headers to be set, no need to set contents.
+		// HEAD requests only require headers to be set, no need to set
+		// contents.
 		if (!HEAD.equalsIgnoreCase(req.getMethod())) {
 			// Not a HEAD request, so set the contents of the response.
 			try (OutputStream os = resp.getOutputStream()) {
@@ -221,11 +322,13 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 	}
 
-	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, InputStream inputStream) throws IOException {
+	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code,
+		InputStream inputStream) throws IOException {
 		sendResponse(req, resp, renderer, code, inputStream, -2, true, null);
 	}
 
-	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, InputStream inputStream, long cLoverride, boolean writeStream, StartStopListener startStopListener) throws IOException {
+	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code,
+		InputStream inputStream, long cLoverride, boolean writeStream, StartStopListener startStopListener) throws IOException {
 		// There is an input stream to send as a response.
 		resp.setHeader("Server", MediaServer.getServerName());
 		AsyncContext async = req.startAsync();
@@ -243,15 +346,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		if (cLoverride > -2) {
 			// Content-Length override has been set, send or omit as appropriate
 			if (cLoverride == 0) {
-				//mean no content, HttpExchange use the -1 value for it.
+				// mean no content, HttpExchange use the -1 value for it.
 				contentLength = -1;
 			} else if (cLoverride > -1 && cLoverride != StoreResource.TRANS_SIZE) {
-				// Since PS3 firmware 2.50, it is wiser not to send an arbitrary Content-Length,
-				// as the PS3 will display a network error and request the last seconds of the
+				// Since PS3 firmware 2.50, it is wiser not to send an arbitrary
+				// Content-Length,
+				// as the PS3 will display a network error and request the last
+				// seconds of the
 				// transcoded video. Better to send no Content-Length at all.
 				contentLength = cLoverride;
 			} else if (cLoverride == -1) {
-				//chunked, HttpExchange use the 0 value for it.
+				// chunked, HttpExchange use the 0 value for it.
 				contentLength = 0;
 			}
 		} else {
@@ -284,15 +389,117 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 	}
 
-	private static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
+	/**
+	 * Fixed representation URLs do not pass through automatic renderer format
+	 * selection.
+	 */
+	static void sendVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer, ResourceVariantItem item)
+		throws IOException {
+		sendVariantResponse(req, resp, renderer, item, "stream." + item.getVariant().getExtension());
+	}
+
+	static void sendVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		ResourceVariantItem item, String filename) throws IOException {
+		if (item.getVariant().isHls()) {
+			sendHlsVariantResponse(req, resp, renderer, item, filename);
+			return;
+		}
+		boolean original = item.getVariant() == ResourceVariant.ORIGINAL;
+		long length = original && !item.isUnboundedLiveStream() && item.length() != StoreResource.TRANS_SIZE ? item.length() : -1;
+		boolean seekable = length >= 0;
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		resp.setHeader("Server", MediaServer.getServerName());
+		resp.setContentType(item.getMimeType());
+		resp.setHeader("Accept-Ranges", seekable ? "bytes" : "none");
+		if (req.getHeader("getcontentfeatures.dlna.org") != null) {
+			resp.setHeader("ContentFeatures.DLNA.ORG",
+				"DLNA.ORG_OP=" + (seekable ? "01" : "00") + ";DLNA.ORG_CI=" + (original ? "0" : "1"));
+		}
+		long start = 0;
+		long end = seekable ? length - 1 : -1;
+		int status = 200;
+		if (seekable && req.getHeader("Range") != null) {
+			List<ByteRange> ranges = parseRanges(req.getHeader("Range"), length);
+			if (ranges.size() != 1) {
+				resp.setHeader("Content-Range", "bytes */" + length);
+				resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+				return;
+			}
+			start = ranges.getFirst().getStartOrZero();
+			end = ranges.getFirst().getEnd();
+			resp.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + length);
+			status = 206;
+		}
+		long contentLength = seekable ? end - start + 1 : -1;
+		if (contentLength >= 0) {
+			resp.setContentLengthLong(contentLength);
+		}
+		resp.setStatus(status);
+		if (HEAD.equalsIgnoreCase(req.getMethod())) {
+			// Inspecting a representation must not launch its transcoder or
+			// open the source.
+			resp.flushBuffer();
+			return;
+		}
+		InputStream input;
+		if ("1".equals(req.getHeader("Icy-MetaData")) && item.isIcyMetadataEnabled()) {
+			int interval = item.getIcyMetaInt();
+			resp.setHeader("icy-metaint", Integer.toString(interval));
+			input = item.getIcyInputStream(interval);
+		} else {
+			input = item.getInputStream(new ByteRange(start, end >= 0 ? end : null));
+		}
+		if (input == null) {
+			throw new IOException("Cannot open the requested representation");
+		}
+		sendResponse(req, resp, renderer, status, input, contentLength, true, new StartStopListener(req.getRemoteAddr(), item));
+	}
+
+	private static void sendHlsVariantResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		ResourceVariantItem item, String filename) throws IOException {
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		resp.setHeader("Accept-Ranges", "none");
+		if (req.getHeader("getcontentfeatures.dlna.org") != null) {
+			resp.setHeader("ContentFeatures.DLNA.ORG", "DLNA.ORG_OP=00;DLNA.ORG_CI=1");
+		}
+		if (!filename.contains("/") && filename.endsWith(".m3u8")) {
+			respond(req, resp, ResourceVariantHls.playlist(item), 200, item.getMimeType());
+			return;
+		}
+		ResourceVariantHls.Segment segment = ResourceVariantHls.segment(item, filename);
+		if (segment == null) {
+			respondNotFound(req, resp);
+			return;
+		}
+		resp.setContentType("video/mp2t");
+		resp.setStatus(200);
+		if (HEAD.equalsIgnoreCase(req.getMethod())) {
+			resp.flushBuffer();
+			return;
+		}
+		InputStream input = item.getHlsSegmentInputStream(segment);
+		sendResponse(req, resp, renderer, 200, input, -1, true, new StartStopListener(req.getRemoteAddr(), item));
+	}
+
+	static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource,
+		String filename) throws IOException {
 		// Request to retrieve a file
 		if (resource instanceof StoreItem item) {
+			if (item instanceof WebStream webStream) {
+				webStream.prepareForPlayback();
+			}
 			TimeRange timeseekrange = getTimeSeekRange(req.getHeader("timeseekrange.dlna.org"));
 			ByteRange range = getRange(req.getHeader("Range"), item.length());
 			int status = (range.getStart() != 0 || range.getEnd() != 0) ? 206 : 200;
 			StartStopListener startStopListener = null;
 			InputStream inputStream = null;
-			long cLoverride = -2; // 0 and above are valid Content-Length values, -1 means omit
+			long cLoverride = -2; // Nonnegative values set Content-Length; -1 omits it.
 
 			if (req.getHeader("transfermode.dlna.org") != null) {
 				resp.setHeader("TransferMode.DLNA.ORG", req.getHeader("transfermode.dlna.org"));
@@ -308,18 +515,19 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				respond(req, resp, HlsHelper.getChaptersHls(item), 200, HTTPResource.WEBVTT_TYPEMIME);
 				return;
 			} else if (filename.startsWith("hls/")) {
-				//HLS
+				// HLS
 				if (filename.endsWith(".m3u8")) {
-					//HLS rendition m3u8 file
+					// HLS rendition m3u8 file
 					String rendition = filename.replace("hls/", "").replace(".m3u8", "");
 					if (HlsHelper.getByKey(rendition) != null) {
 						String baseUrl = MediaServerRequest.getMediaURL(renderer.getUUID()).toString();
-						respond(req, resp, HlsHelper.getHLSm3u8ForRendition(item, renderer, baseUrl, rendition), 200, HTTPResource.HLS_TYPEMIME);
+						respond(req, resp, HlsHelper.getHLSm3u8ForRendition(item, renderer, baseUrl, rendition), 200,
+							HTTPResource.HLS_TYPEMIME);
 					} else {
 						respondNotFound(req, resp);
 					}
 				} else {
-					//HLS stream request
+					// HLS stream request
 					inputStream = HlsHelper.getInputStream("/" + filename, item);
 					if (inputStream != null) {
 						if (filename.endsWith(".ts")) {
@@ -339,10 +547,11 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				return;
 			} else if (filename.endsWith("_transcoded_to.m3u8")) {
-				//HLS start m3u8 file
+				// HLS start m3u8 file
 				if (contentFeatures != null) {
-					//only time seek, transcoded
-					resp.setHeader("ContentFeatures.DLNA.ORG", "DLNA.ORG_OP=10;DLNA.ORG_CI=01;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+					// only time seek, transcoded
+					resp.setHeader("ContentFeatures.DLNA.ORG",
+						"DLNA.ORG_OP=10;DLNA.ORG_CI=01;DLNA.ORG_FLAGS=01700000000000000000000000000000");
 
 					if (item.getMediaInfo() != null && item.getMediaInfo().getDurationInSeconds() > 0) {
 						String durationStr = String.format(Locale.ENGLISH, "%.3f", item.getMediaInfo().getDurationInSeconds());
@@ -374,15 +583,13 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				DLNAImageProfile imageProfile = ImagesUtil.parseImageRequest(filename, null);
 				if (imageProfile == null) {
-					// Parsing failed for some reason, we'll have to pick a profile
+					// Parsing failed for some reason, we'll have to pick a
+					// profile
 					if (item.getMediaInfo().getImageInfo() != null && item.getMediaInfo().getImageInfo().getFormat() != null) {
 						imageProfile = switch (item.getMediaInfo().getImageInfo().getFormat()) {
-							case GIF ->
-								DLNAImageProfile.GIF_LRG;
-							case PNG ->
-								DLNAImageProfile.PNG_LRG;
-							default ->
-								DLNAImageProfile.JPEG_LRG;
+							case GIF -> DLNAImageProfile.GIF_LRG;
+							case PNG -> DLNAImageProfile.PNG_LRG;
+							default -> DLNAImageProfile.JPEG_LRG;
 						};
 					} else {
 						imageProfile = DLNAImageProfile.JPEG_LRG;
@@ -393,15 +600,14 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				if (isHttp10(req)) {
 					resp.setHeader("Expires", getFutureDate() + " GMT");
 				} else {
-					resp.setHeader("Cache-Control", "max-age=86400");
+					// We have ETag support
+					resp.setHeader("Cache-Control", "no-cache");
 				}
 				try {
 					InputStream imageInputStream;
 					if (item.isTranscoded() && item.getTranscodingSettings().getEngine() instanceof ImageEngine) {
 						ProcessWrapper transcodeProcess = item.getTranscodingSettings().getEngine().launchTranscode(item,
-								item.getMediaInfo(),
-								new OutputParams(CONFIGURATION)
-						);
+							item.getMediaInfo(), new OutputParams(CONFIGURATION));
 						imageInputStream = transcodeProcess != null ? transcodeProcess.getInputStream(0) : null;
 					} else {
 						imageInputStream = item.getInputStream();
@@ -422,15 +628,22 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					}
 				} catch (IOException ie) {
 					respondUnsupportedMediaType(req, resp);
-					LOGGER.debug("Could not send image \"{}\": {}", item.getName(), ie.getMessage() != null ? ie.getMessage() : ie.getClass().getSimpleName());
+					LOGGER.debug("Could not send image \"{}\": {}", item.getName(),
+						ie.getMessage() != null ? ie.getMessage() : ie.getClass().getSimpleName());
 					LOGGER.trace("", ie);
 					return;
 				}
 			} else if (item.isCodeValid(item)) {
+				if (item.isDirectYouTubeVideo()) {
+					sendDirectYouTubeResponse(req, resp, renderer, item);
+					return;
+				}
 				// This is a request for a regular file.
 
-				// If range has not been initialized yet and the LibraryResource has its
-				// own start and end defined, initialize range with those values before
+				// If range has not been initialized yet and the LibraryResource
+				// has its
+				// own start and end defined, initialize range with those values
+				// before
 				// requesting the input stream.
 				TimeRange splitRange = item.getSplitRange();
 
@@ -443,24 +656,66 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 
 				long totalsize = item.length();
+				boolean unknownTranscodedLength = item.isChunkedTranscode(renderer);
+				if (unknownTranscodedLength) {
+					// The transcoder cannot seek to a byte in output it has not produced.
+					range = new ByteRange(0L, 0L);
+					status = HttpServletResponse.SC_OK;
+				}
 				boolean ignoreTranscodeByteRangeRequests = renderer.ignoreTranscodeByteRangeRequests();
 
 				// Ignore ByteRangeRequests while media is transcoded
-				if (
-					!ignoreTranscodeByteRangeRequests ||
-					totalsize != StoreResource.TRANS_SIZE ||
-					(
-						ignoreTranscodeByteRangeRequests &&
-						range.getStart() == 0 &&
-						totalsize == StoreResource.TRANS_SIZE
-					)
-				) {
-					if (item.isTranscoded() && renderer.isTranscodeSeekByTimeExclusive() && ((timeseekrange.getStart() != null && timeseekrange.getStart() > 0) || (timeseekrange.getEnd() != null && timeseekrange.getEnd() > 0))) {
-						// ensure that we ignore any byte ranges from a renderer that is seek-by-time exclusive
+				if (!ignoreTranscodeByteRangeRequests || totalsize != StoreResource.TRANS_SIZE ||
+					(ignoreTranscodeByteRangeRequests && range.getStart() == 0 && totalsize == StoreResource.TRANS_SIZE)) {
+					if (item.isTranscoded() && renderer.isTranscodeSeekByTimeExclusive() &&
+						((timeseekrange.getStart() != null && timeseekrange.getStart() > 0) ||
+							(timeseekrange.getEnd() != null && timeseekrange.getEnd() > 0))) {
+						// ensure that we ignore any byte ranges from a renderer
+						// that is seek-by-time exclusive
 						range.setStart(0L);
 						range.setEnd(0L);
 					}
-					inputStream = item.getInputStream(Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+					try {
+						IcyMetadataSource icyMetadataSource = null;
+						if ("1".equals(req.getHeader("Icy-MetaData")) && item instanceof IcyMetadataSource icySource &&
+							icySource.isIcyMetadataEnabled()) {
+							if (item.isTranscoded()) {
+								LOGGER.debug("Not sending ICY metadata for \"{}\": the stream is transcoded by {}", item.getName(),
+									item.getTranscodingSettings());
+							} else {
+								icyMetadataSource = icySource;
+							}
+						}
+						if (icyMetadataSource != null) {
+							// Renderer asked for SHOUTcast/Icecast in-band
+							// metadata: advertise the
+							// interval and interleave the metadata blocks into
+							// the stream.
+							int metaInt = icyMetadataSource.getIcyMetaInt();
+							resp.setHeader("icy-metaint", Integer.toString(metaInt));
+							inputStream = icyMetadataSource.getIcyInputStream(metaInt);
+						} else {
+							inputStream = item.getInputStream(
+								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+						}
+					} catch (IOException ie) {
+						LOGGER.error("Cannot open the source of \"{}\": {}", item.getDisplayName(), ie.getMessage());
+						LOGGER.trace("", ie);
+						respondBadGateway(req, resp, "Cannot read the source of \"" + item.getDisplayName() + "\": " + ie.getMessage());
+						return;
+					}
+					if (item.isUnboundedLiveStream()) {
+						// Endless, non-seekable stream: answer 200 without
+						// Content-Range/Content-Length
+						// so the renderer treats it like internet radio (one
+						// persistent connection)
+						// instead of byte-range reconnects that would restart
+						// the play session on a
+						// different track.
+						status = 200;
+						range.setStart(0L);
+						range.setEnd(0L);
+					}
 
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
@@ -481,24 +736,20 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				if (!isVideoThumbnailRequest && format != null && format.isVideo()) {
 					MediaType mediaType = item.getMediaInfo() == null ? null : item.getMediaInfo().getMediaType();
 					if (mediaType == MediaType.VIDEO) {
-						if (
-							item.getMediaInfo() != null &&
-							item.getMediaSubtitle() != null &&
-							item.getMediaSubtitle().isExternal() &&
+						if (item.getMediaInfo() != null && item.getMediaSubtitle() != null && item.getMediaSubtitle().isExternal() &&
 							!CONFIGURATION.isDisableSubtitles() &&
-							renderer.isExternalSubtitlesFormatSupported(item.getMediaSubtitle(), item)
-						) {
+							renderer.isExternalSubtitlesFormatSupported(item.getMediaSubtitle(), item)) {
 							String subtitleHttpHeader = renderer.getSubtitleHttpHeader();
-							if (StringUtils.isNotBlank(subtitleHttpHeader) && (!item.isTranscoded() || renderer.streamSubsForTranscodedVideo())) {
-								// Device allows a custom subtitle HTTP header; construct it
+							if (StringUtils.isNotBlank(subtitleHttpHeader) &&
+								(!item.isTranscoded() || renderer.streamSubsForTranscodedVideo())) {
+								// Device allows a custom subtitle HTTP header;
+								// construct it
 								MediaSubtitle sub = item.getMediaSubtitle();
 								String subtitleUrl = item.getSubsURL(sub);
 								resp.setHeader(subtitleHttpHeader, subtitleUrl);
 							} else {
-								LOGGER.trace(
-										"Did not send subtitle headers because mediaRenderer.getSubtitleHttpHeader() returned {}",
-										subtitleHttpHeader == null ? "null" : "\"" + subtitleHttpHeader + "\""
-								);
+								LOGGER.trace("Did not send subtitle headers because mediaRenderer.getSubtitleHttpHeader() returned {}",
+									subtitleHttpHeader == null ? "null" : "\"" + subtitleHttpHeader + "\"");
 							}
 						} else {
 							ArrayList<String> reasons = new ArrayList<>();
@@ -527,8 +778,11 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 
 				if (inputStream == null) {
 					if (!ignoreTranscodeByteRangeRequests) {
-						// No inputStream indicates that transcoding / remuxing probably crashed.
+						// No inputStream indicates that transcoding / remuxing
+						// probably crashed.
 						LOGGER.error("There is no inputstream to return for " + name);
+						respondBadGateway(req, resp, getStreamFailureReason(item, name));
+						return;
 					}
 				} else {
 					if (!isVideoThumbnailRequest && GET.equals(req.getMethod().toUpperCase())) {
@@ -543,12 +797,16 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					}
 
 					// Response generation:
-					// We use -1 for arithmetic convenience but don't send it as a value.
-					// If Content-Length < 0 we omit it, for Content-Range we use '*' to signify unspecified.
+					// We use -1 for arithmetic convenience but don't send it as
+					// a value.
+					// If Content-Length < 0 we omit it, for Content-Range we
+					// use '*' to signify unspecified.
 					boolean chunked = renderer.isChunkedTransfer();
 
-					// Determine the total size. Note: when transcoding the length is
-					// not known in advance, so MediaInfo.TRANS_SIZE will be returned instead.
+					// Determine the total size. Note: when transcoding the
+					// length is
+					// not known in advance, so MediaInfo.TRANS_SIZE will be
+					// returned instead.
 					if (chunked && totalsize == StoreResource.TRANS_SIZE) {
 						// In chunked mode we try to avoid arbitrary values.
 						totalsize = -1;
@@ -558,47 +816,62 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					long requested = range.getEnd() - range.getStart();
 
 					if (requested != 0) {
-						// Determine the range (i.e. smaller of known or requested bytes)
+						// Determine the range (i.e. smaller of known or
+						// requested bytes)
 						long bytes = remaining > -1 ? remaining : inputStream.available();
 
 						if (requested > 0 && bytes > requested) {
 							bytes = requested + 1;
 						}
 
-						// Calculate the corresponding highRange (this is usually redundant).
+						// Calculate the corresponding highRange (this is
+						// usually redundant).
 						range.setEnd(range.getStart() + bytes - (bytes > 0 ? 1 : 0));
 
 						LOGGER.trace((chunked ? "Using chunked response. " : "") + "Sending " + bytes + " bytes.");
 
-						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + (range.getEnd() > -1 ? range.getEnd() : "*") + "/" + (totalsize > -1 ? totalsize : "*"));
+						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + (range.getEnd() > -1 ? range.getEnd() : "*") +
+							"/" + (totalsize > -1 ? totalsize : "*"));
 
-						// Content-Length refers to the current chunk size here, though in chunked
-						// mode if the request is open-ended and totalsize is unknown we omit it.
+						// Content-Length refers to the current chunk size here,
+						// though in chunked
+						// mode if the request is open-ended and totalsize is
+						// unknown we omit it.
 						if (chunked && requested < 0 && totalsize < 0) {
 							cLoverride = -1;
 						} else {
 							cLoverride = bytes;
 						}
 					} else {
-						// Content-Length refers to the total remaining size of the stream here.
+						// Content-Length refers to the total remaining size of
+						// the stream here.
 						cLoverride = remaining;
 					}
 
-					// Calculate the corresponding highRange (this is usually redundant).
+					// Calculate the corresponding highRange (this is usually
+					// redundant).
 					range.setEnd(range.getStart() + cLoverride - (cLoverride > 0 ? 1 : 0));
 
 					if (contentFeatures != null) {
-						resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaContentFeatures(item));
+						resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaContentFeatures(item, renderer));
 					}
 
 					if (samsungMediaInfo != null && item.getMediaInfo() != null && item.getMediaInfo().getDurationInSeconds() > 0) {
 						resp.setHeader("MediaInfo.sec", "SEC_Duration=" + (long) (item.getMediaInfo().getDurationInSeconds() * 1000));
 					}
 
-					if (!item.isTranscoded() || renderer.isTranscodeSeekByByte()) {
+					if (item.isUnboundedLiveStream() || unknownTranscodedLength) {
+						resp.setHeader("Accept-Ranges", "none");
+					} else if (!item.isTranscoded() || renderer.isTranscodeSeekByByte()) {
 						resp.setHeader("Accept-Ranges", "bytes");
 					}
-					if (GET.equals(req.getMethod().toUpperCase())) {
+					if (item.isUnboundedLiveStream()) {
+						// Endless stream with no Content-Length/chunked: signal
+						// read-until-close so the
+						// renderer keeps one connection open instead of
+						// stopping after a buffer's worth.
+						resp.setHeader("Connection", "close");
+					} else if (GET.equals(req.getMethod().toUpperCase())) {
 						resp.setHeader("Connection", "keep-alive");
 					}
 				}
@@ -608,14 +881,101 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Add timeseek information headers.
 				String timeseekValue = StringUtil.formatDLNADuration(timeseekrange.getStartOrZero());
 				String timetotalValue = item.getMediaInfo().getDurationString();
-				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) : timetotalValue;
+				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) :
+					timetotalValue;
 				resp.setHeader("TimeSeekRange.dlna.org", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 				resp.setHeader("X-Seek-Range", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 			}
 
-			sendResponse(req, resp, renderer, status, inputStream, cLoverride, (range.getStart() != MediaInfo.ENDFILE_POS), startStopListener);
+			sendResponse(req, resp, renderer, status, inputStream, cLoverride, (range.getStart() != MediaInfo.ENDFILE_POS),
+				startStopListener);
 		} else {
 			respondBadRequest(req, resp);
+		}
+	}
+
+	private static String getStreamFailureReason(StoreItem item, String name) {
+		String upstreamError = item instanceof WebStream webStream ? webStream.getLastStreamError() : null;
+		if (upstreamError != null) {
+			return "Cannot read the source of \"" + name + "\": " + upstreamError;
+		}
+		return "No source stream for \"" + name + "\"";
+	}
+
+	private static void sendDirectYouTubeResponse(HttpServletRequest req, HttpServletResponse resp, Renderer renderer,
+		StoreItem item) throws IOException {
+		if (req.getHeader("timeseekrange.dlna.org") != null) {
+			resp.sendError(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+			return;
+		}
+		boolean head = HEAD.equalsIgnoreCase(req.getMethod());
+		String range = req.getHeader("Range");
+		if (range != null && !YOUTUBE_BYTE_RANGE.matcher(range).matches()) {
+			range = null;
+		}
+		HttpResponse<InputStream> upstream;
+		try {
+			upstream = YoutubeParser.openDirectVideo(item.getSystemName(), head, range);
+		} catch (IOException e) {
+			LOGGER.warn("Cannot play YouTube video \"{}\": {}", item.getName(), e.getMessage());
+			respondBadGateway(req, resp, "YouTube did not provide a playable MP4 stream");
+			return;
+		}
+		InputStream input = upstream.body();
+		int status = upstream.statusCode();
+		String contentRange = upstream.headers().firstValue("Content-Range").orElse("");
+		boolean handedOff = false;
+		try {
+			if (status == HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE) {
+				if (contentRange.matches("bytes \\*/[0-9]+")) {
+					resp.setHeader("Content-Range", contentRange);
+				}
+				resp.sendError(status);
+				return;
+			}
+			long length = upstream.headers().firstValueAsLong("Content-Length").orElse(-1);
+			if (length == 0 || length < -1 || length >= StoreResource.TRANS_SIZE) {
+				respondBadGateway(req, resp, "YouTube returned an invalid content length");
+				return;
+			}
+			if (status == HttpServletResponse.SC_PARTIAL_CONTENT) {
+				long rangeLength = directYouTubeRangeLength(contentRange);
+				if (range == null || rangeLength <= 0 || (length != -1 && length != rangeLength)) {
+					respondBadGateway(req, resp, "YouTube returned an invalid byte range");
+					return;
+				}
+				length = rangeLength;
+				resp.setHeader("Content-Range", contentRange);
+			}
+			resp.setContentType(HTTPResource.MP4_TYPEMIME);
+			if (status == HttpServletResponse.SC_PARTIAL_CONTENT ||
+				"bytes".equalsIgnoreCase(upstream.headers().firstValue("Accept-Ranges").orElse(""))) {
+				resp.setHeader("Accept-Ranges", "bytes");
+			}
+			sendResponse(req, resp, renderer, status, input, length, !head,
+				head ? null : new StartStopListener(req.getRemoteAddr(), item));
+			handedOff = true;
+		} catch (NumberFormatException e) {
+			respondBadGateway(req, resp, "YouTube returned an invalid content length");
+		} finally {
+			if (!handedOff) {
+				input.close();
+			}
+		}
+	}
+
+	static long directYouTubeRangeLength(String contentRange) {
+		Matcher matcher = YOUTUBE_CONTENT_RANGE.matcher(contentRange);
+		if (!matcher.matches()) {
+			return -1;
+		}
+		try {
+			long first = Long.parseLong(matcher.group(1));
+			long last = Long.parseLong(matcher.group(2));
+			long total = Long.parseLong(matcher.group(3));
+			return last >= first && last < total && total < StoreResource.TRANS_SIZE ? last - first + 1 : -1;
+		} catch (NumberFormatException e) {
+			return -1;
 		}
 	}
 
@@ -703,16 +1063,18 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		return timeSeekRange;
 	}
 
-	private static void sendThumbnailResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
+	private static void sendThumbnailResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer,
+		StoreResource resource, String filename) throws IOException {
 		// Request to retrieve a thumbnail
-		String updateId = MediaStoreIds.getObjectUpdateIdAsString(resource.getLongId());
-		String etag = req.getHeader("If-None-Match");
-		if (etag != null && etag.equals(updateId)) {
-			respondNotModified(req, resp);
-			return;
-		}
-		if (updateId != null) {
-			resp.setHeader("etag", updateId);
+		boolean genericThumbnail = !CONFIGURATION.isShowCodeThumbs() && !resource.isCodeValid(resource);
+		String thumbnailETag = genericThumbnail ? MediaStoreIds.getObjectUpdateIdAsString(resource.getLongId()) :
+			resource.getThumbnailETag();
+		if (thumbnailETag != null) {
+			resp.setHeader("ETag", thumbnailETag);
+			if (thumbnailETag.equals(req.getHeader("If-None-Match"))) {
+				respondNotModified(req, resp);
+				return;
+			}
 		}
 
 		InputStream inputStream = null;
@@ -729,11 +1091,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		if (isHttp10(req)) {
 			resp.setHeader("Expires", getFutureDate() + " GMT");
 		} else {
-			resp.setHeader("Cache-Control", "max-age=86400");
+			// We have ETag support
+			resp.setHeader("Cache-Control", "no-cache");
 		}
 
 		DLNAThumbnailInputStream thumbInputStream;
-		if (!CONFIGURATION.isShowCodeThumbs() && !resource.isCodeValid(resource)) {
+		if (genericThumbnail) {
 			thumbInputStream = resource.getGenericThumbnailInputStream(null);
 		} else {
 			resource.checkThumbnail();
@@ -747,11 +1110,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		filterChain = resource.addFlagFilters(filterChain);
 
 		if (thumbInputStream != null) {
-			inputStream = thumbInputStream.transcode(
-					imageProfile,
-					renderer.isThumbnailPadding(),
-					filterChain
-			);
+			inputStream = ThumbnailStore.getTranscodedThumbnailInputStream(thumbInputStream, imageProfile, renderer.isThumbnailPadding(),
+				filterChain);
 		}
 		if (contentFeatures != null) {
 			resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaImageContentFeatures(resource, imageProfile, true));
@@ -770,7 +1130,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		sendResponse(req, resp, renderer, status, inputStream);
 	}
 
-	private static void sendSubtitlesResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource) throws IOException {
+	private static void sendSubtitlesResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer,
+		StoreResource resource) throws IOException {
 		// Request to retrieve a subtitles
 		TimeRange timeseekrange = getTimeSeekRange(req.getHeader("timeseekrange.dlna.org"));
 		int status = 200;
@@ -781,9 +1142,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 
 		// Only valid if resource is item
-		if (resource instanceof StoreItem item &&
-				item.isCodeValid(item) &&
-				item.getMediaInfo() != null) {
+		if (resource instanceof StoreItem item && item.isCodeValid(item) && item.getMediaInfo() != null) {
 			// This is a request for a subtitles file
 			resp.setContentType("text/plain");
 			String updateId = MediaStoreIds.getObjectUpdateIdAsString(resource.getLongId());
@@ -798,18 +1157,20 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			if (isHttp10(req)) {
 				resp.setHeader("Expires", getFutureDate() + " GMT");
 			} else {
-				resp.setHeader("Cache-Control", "max-age=86400");
+				resp.setHeader("Cache-Control", "no-cache");
 			}
 			MediaSubtitle sub = item.getMediaSubtitle();
 			if (sub != null) {
-				// XXX external file is null if the first subtitle track is embedded
+				// XXX external file is null if the first subtitle track is
+				// embedded
 				if (sub.isExternal()) {
 					if (sub.getExternalFile() == null) {
 						LOGGER.error("External subtitles file \"{}\" is unavailable", sub.getName());
 					} else {
 						try {
 							if (sub.getType() == SubtitleType.SUBRIP && renderer.isRemoveTagsFromSRTsubs()) {
-								// Remove tags from .srt subtitles if the renderer doesn't support them
+								// Remove tags from .srt subtitles if the
+								// renderer doesn't support them
 								inputStream = SubtitleUtils.removeSubRipTags(sub.getExternalFile());
 							} else {
 								inputStream = new FileInputStream(sub.getExternalFile());
@@ -834,7 +1195,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Add timeseek information headers.
 				String timeseekValue = StringUtil.formatDLNADuration(timeseekrange.getStartOrZero());
 				String timetotalValue = item.getMediaInfo().getDurationString();
-				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) : timetotalValue;
+				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) :
+					timetotalValue;
 				resp.setHeader("TimeSeekRange.dlna.org", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 				resp.setHeader("X-Seek-Range", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 			}
@@ -875,9 +1237,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			rendererName = "Unknown";
 		}
 		if (req != null) {
-			rendererName +=
-					" (" + req.getRemoteAddr() +
-					":" + req.getRemotePort() + ")";
+			rendererName += " (" + req.getRemoteAddr() + ":" + req.getRemotePort() + ")";
 		}
 		return rendererName;
 	}

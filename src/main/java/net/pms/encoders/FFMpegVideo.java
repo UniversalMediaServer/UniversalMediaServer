@@ -47,6 +47,7 @@ import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
 import net.pms.network.HTTPResource;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.platform.PlatformUtils;
 import net.pms.platform.windows.NTStatus;
 import net.pms.renderers.OutputOverride;
@@ -56,6 +57,8 @@ import net.pms.util.CodecUtil;
 import net.pms.util.ExecutableErrorType;
 import net.pms.util.ExecutableInfo;
 import net.pms.util.ExecutableInfo.ExecutableInfoBuilder;
+import net.pms.util.ExternalProgramInfo;
+
 import net.pms.util.FFmpegExecutableInfo.FFmpegExecutableInfoBuilder;
 import net.pms.util.InputFile;
 import net.pms.util.PlayerUtil;
@@ -112,7 +115,11 @@ public class FFMpegVideo extends Engine {
 
 	// Not to be instantiated by anything but PlayerFactory
 	FFMpegVideo() {
-		super(CONFIGURATION.getFFmpegPaths());
+		this(CONFIGURATION.getFFmpegPaths());
+	}
+
+	FFMpegVideo(ExternalProgramInfo programInfo) {
+		super(programInfo);
 	}
 
 	/**
@@ -564,6 +571,8 @@ public class FFMpegVideo extends Engine {
 				if (defaultVideoTrack != null && defaultVideoTrack.getHDRFormatForRenderer() != null) {
 					transcodeOptions.add("-strict");
 					transcodeOptions.add("unofficial");
+					transcodeOptions.add("-tune");
+					transcodeOptions.add("hdr");
 				}
 			}
 
@@ -1269,7 +1278,10 @@ public class FFMpegVideo extends Engine {
 				if (videoWouldBeCompatibleInTsContainer) {
 					canMuxVideoWithFFmpegIfTsMuxerIsNotUsed = true;
 				}
-				LOGGER.debug(prependFfmpegTraceReason + "the file is Dolby Vision and FFmpeg only outputs Dolby Vision metadata to MP4 containers as of FFmpeg 7.0.1 (worth re-checking periodically).");
+				// this can be checked by running e.g.
+				// ffmpeg -i dv.mkv -c:a copy -c:v copy -strict unofficial -dolbyvision 1 out.ts
+				// then parsing out.ts with MediaInfo to see whether Dolby Vision is detected.
+				LOGGER.debug(prependFfmpegTraceReason + "the file is Dolby Vision and FFmpeg only outputs Dolby Vision metadata to MP4 containers as of FFmpeg 9.0.2 (worth re-checking periodically).");
 			}
 		}
 
@@ -1514,13 +1526,7 @@ public class FFMpegVideo extends Engine {
 			mkfifoProcess.runInSameThread();
 			pw.attachProcess(mkfifoProcess); // Clean up the mkfifo process when the transcode ends
 
-			// Give the mkfifo process a little time
-			try {
-				Thread.sleep(300);
-			} catch (InterruptedException e) {
-				LOGGER.error("Thread interrupted while waiting for named pipe to be created", e);
-				Thread.currentThread().interrupt();
-			}
+			// Pipe creation is synchronous; the Windows reader also accepts early clients.
 		} else {
 			pipe = PlatformUtils.INSTANCE.getPipeProcess(System.currentTimeMillis() + "tsmuxerout.ts");
 
@@ -1789,6 +1795,21 @@ public class FFMpegVideo extends Engine {
 		}
 	}
 
+	protected static void addWebInput(List<String> command, VideoSource source, double seek, double duration) {
+		if (!source.headers().isEmpty()) {
+			StringBuilder headers = new StringBuilder();
+			source.headers().forEach((name, value) -> headers.append(name).append(": ").append(value).append("\r\n"));
+			command.addAll(List.of("-headers", headers.toString()));
+		}
+		if (seek > 0) {
+			command.addAll(List.of("-ss", String.valueOf(seek)));
+		}
+		if (duration > 0) {
+			command.addAll(List.of("-t", String.valueOf(duration)));
+		}
+		command.addAll(List.of("-i", source.uri().toString()));
+	}
+
 	public static ProcessWrapperImpl runHlsTranscodeProcess(OutputParams params, List<String> cmdList) {
 		// Set up the process
 		// basename of the named pipe:
@@ -1823,14 +1844,8 @@ public class FFMpegVideo extends Engine {
 		ProcessWrapperImpl pw = new ProcessWrapperImpl(cmdArray, params);
 		pw.attachProcess(mkfifoProcess); // Clean up the mkfifo process when the transcode ends
 
-		// Give the mkfifo process a little time
-		try {
-			Thread.sleep(300);
-		} catch (InterruptedException e) {
-			LOGGER.error("Thread interrupted while waiting for named pipe to be created", e);
-			Thread.currentThread().interrupt();
-		}
-
+		// The pipe already exists: mkfifo completed above, or Windows created
+		// the handle synchronously. The reader accepts an early client connection.
 		// Launch the transcode command...
 		pw.runInNewThread();
 		// ...and wait briefly to allow it to start

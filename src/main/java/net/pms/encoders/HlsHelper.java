@@ -129,7 +129,6 @@ public class HlsHelper {
 
 	public static String getHLSm3u8(StoreItem item, Renderer renderer, String baseUrl) {
 		if (item.getMediaInfo() != null) {
-			final EncodingFormat encodingFormat = item.getTranscodingSettings().getEncodingFormat();
 			int hlsVersion = renderer.getHlsVersion();
 			MediaInfo mediaInfo = item.getMediaInfo();
 			// add 5% to handle cropped borders
@@ -140,6 +139,13 @@ public class HlsHelper {
 			if (hlsVersion > 1) {
 				sb.append("#EXT-X-VERSION:").append(hlsVersion).append("\n");
 			}
+			if (item.isYouTubeVideo()) {
+				// The catalog lacks reliable YouTube video dimensions and codec metadata.
+				String rendition = "FHD_AAC-LC_0";
+				sb.append("#EXT-X-STREAM-INF:").append(getByKey(rendition)).append("\n");
+				return sb.append(baseUrl).append(id).append("/hls/").append(rendition).append(".m3u8\n").toString();
+			}
+			EncodingFormat encodingFormat = item.getTranscodingSettings().getEncodingFormat();
 			//add audio languages
 			List<HlsAudioConfiguration> audioGroups = new ArrayList<>();
 			MediaAudio mediaAudioDefault = null;
