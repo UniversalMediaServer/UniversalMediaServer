@@ -583,7 +583,8 @@ public class UmsContentDirectoryService {
 			}
 		} else {
 			try {
-				if (newItem.isFile() && Files.size(newItem.toPath()) == EMPTY_FILE_CONTENT.length()) {
+				if (newItem.isFile() && Files.size(newItem.toPath()) == EMPTY_FILE_CONTENT.length() &&
+						EMPTY_FILE_CONTENT.equals(Files.readString(newItem.toPath()))) {
 					// A stub of the same name is already on disk from an earlier create, so hand the
 					// caller the store id it belongs to instead of failing the upload.
 					LOGGER.info("File stub {} already exists, identifying its store id", newItem.getAbsolutePath());
