@@ -291,7 +291,8 @@ public class Parser {
 
 			if (type == Format.AUDIO || ext instanceof AudioAsVideo) {
 				return JaudiotaggerParser.getThumbnail(media, file);
-			} else if (type == Format.IMAGE && file != null) {
+			} else if (file != null && (type == Format.IMAGE ||
+				((type == Format.UNKNOWN || type == Format.UNSET) && media != null && media.isImage()))) {
 				// Create the thumbnail image
 				try {
 					if (media.getImageInfo() instanceof ExifInfo exifInfo && exifInfo.hasExifThumbnail() && !exifInfo.isImageIOSupported()) {

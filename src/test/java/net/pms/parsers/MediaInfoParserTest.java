@@ -204,7 +204,7 @@ public class MediaInfoParserTest {
 				assertEquals(MetadataExtractorParser.PARSER_NAME, media.getMediaParser());
 				InputFile input = new InputFile();
 				input.setFile(file);
-				var thumbnail = Parser.getThumbnail(media, input, null, Format.IMAGE, null);
+				var thumbnail = Parser.getThumbnail(media, input, null, type, null);
 				assertNotNull(thumbnail);
 				assertEquals(256, thumbnail.getWidth());
 				assertEquals(256, thumbnail.getHeight());

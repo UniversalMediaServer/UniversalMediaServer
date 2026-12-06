@@ -144,6 +144,25 @@ class MediaInfoCoverAndImageRegressionTest {
 		assertUnknownExtensionThumbnail("image-png.png", tempDir);
 	}
 
+	@Test
+	void unknownThumbnailTypeDoesNotTreatEmbeddedImagesAsStandalone() {
+		var input = new net.pms.util.InputFile();
+		input.setFile(ParserTest.getTestFile("image-jpeg.jpg"));
+		MediaInfo audio = new MediaInfo();
+		audio.setImageCount(1);
+		audio.addAudioTrack(new net.pms.media.audio.MediaAudio());
+		MediaInfo video = new MediaInfo();
+		video.setImageCount(1);
+		video.addVideoTrack(new net.pms.media.video.MediaVideo());
+		for (int type : new int[] {Format.UNKNOWN, Format.UNSET}) {
+			// Use a valid image file so an incorrect image dispatch would produce a thumbnail.
+			assertNull(Parser.getThumbnail(audio, input, null, type, null));
+			assertNull(Parser.getThumbnail(video, input, null, type, null));
+			assertNull(Parser.getThumbnail(new MediaInfo(), input, null, type, null));
+			assertNull(Parser.getThumbnail(null, input, null, type, null));
+		}
+	}
+
 	private static void assertUnknownExtensionThumbnail(String filename, Path tempDir) throws Exception {
 		File file = Files.copy(ParserTest.getTestFile(filename).toPath(), tempDir.resolve(filename + ".unknown")).toFile();
 		PMS.getConfiguration().setThumbnailGenerationEnabled(true);
