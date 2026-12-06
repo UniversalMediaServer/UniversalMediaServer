@@ -202,7 +202,7 @@ public class MediaInfoParser {
 			// set cover
 			value = StreamContainer.getCoverData(mediaInfoHelper, 0);
 			if (!value.isEmpty()) {
-				String[] thumbs = value.split(" / ");
+				String[] thumbs = value.split(" / ", 2);
 				try {
 					thumbs[0] = thumbs[0].trim();
 					DLNAThumbnail thumbnail = DLNAThumbnail.toThumbnail(
@@ -223,6 +223,8 @@ public class MediaInfoParser {
 						"Error reading \"{}\" thumbnail from MediaInfo: Unexpected end of stream, probably corrupt or read error.",
 						file.getName()
 					);
+				} catch (IllegalArgumentException e) {
+					LOGGER.debug("Invalid Base64 cover data for \"{}\" from MediaInfo", file.getName());
 				} catch (UnknownFormatException e) {
 					LOGGER.debug("Could not read \"{}\" thumbnail from MediaInfo: {}", file.getName(), e.getMessage());
 				} catch (IOException e) {
@@ -467,7 +469,9 @@ public class MediaInfoParser {
 				media.setImageCount(imageCount.intValue());
 			}
 
-			if (type == Format.IMAGE) {
+			if (type == Format.IMAGE ||
+				((type == Format.UNKNOWN || type == Format.UNSET) && media.getImageCount() > 0 &&
+					audioTracks == 0 && videoTrackCount == 0)) {
 				// Embedded covers are decoded from CoverData above. The image parser needs a standalone image file.
 				try {
 					MetadataExtractorParser.parse(file, media);

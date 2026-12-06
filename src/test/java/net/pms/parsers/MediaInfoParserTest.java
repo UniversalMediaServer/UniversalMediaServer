@@ -25,13 +25,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.pms.TestHelper;
 import net.pms.configuration.FormatConfiguration;
+import net.pms.database.MediaDatabase;
 import net.pms.formats.Format;
 import net.pms.formats.FormatFactory;
 import net.pms.media.MediaInfo;
 import net.pms.media.audio.MediaAudio;
 import net.pms.media.video.MediaVideo;
 import net.pms.parsers.mediainfo.StreamKind;
+import net.pms.parsers.mediainfo.MediaInfoHelper;
 import net.pms.store.ThumbnailSource;
+import net.pms.util.InputFile;
 import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.images.ArtworkFactory;
 import static org.junit.jupiter.api.Assertions.*;
@@ -153,6 +156,89 @@ public class MediaInfoParserTest {
 			logger.detachAppender(events);
 			logger.setLevel(previousLevel);
 			events.stop();
+		}
+	}
+
+	@Test
+	public void testInvalidCoverDataPreservesMetadata() {
+		for (String filename : new String[] {"audio-mp3-infos.mp3", "audio-flac24.flac", "video-h264-aac.mp4"}) {
+			File file = ParserTest.getTestFile(filename);
+			int type = FormatFactory.getAssociatedFormat(file.getAbsolutePath()).getType();
+			MediaInfo expected = getTestFileMediaInfo(filename);
+			assertTrue(expected.isMediaParsed());
+			for (String cover : new String[] {"!invalid!", "A", "AAAA=", " / "}) {
+				MediaInfoHelper helper = new MediaInfoHelper(false) {
+					@Override
+					public String get(StreamKind kind, int stream, String field) {
+						return kind == StreamKind.GENERAL && "Cover_Data".equals(field) ? cover : super.get(kind, stream, field);
+					}
+				};
+				assertTrue(helper.isValid(), String.valueOf(helper.getLoadingError()));
+				helper.option("Language", "en");
+				helper.option("ReadByHuman", "0");
+				helper.option("File_HighestFormat", "0");
+				MediaInfo media = new MediaInfo();
+				MediaInfoParser.parse(media, file, type, () -> helper);
+				assertTrue(media.isMediaParsed(), filename + ": " + cover);
+				assertEquals(expected.toString(), media.toString());
+				assertNull(media.getThumbnailId());
+				assertFalse(media.isParsing());
+				assertFalse(helper.isValid(), "Native handle must be closed");
+			}
+		}
+	}
+
+	@Test
+	public void testStandaloneImagesWithUnknownType(@TempDir Path tempDir) throws Exception {
+		for (String filename : new String[] {"image-jpeg.jpg", "image-png.png"}) {
+			File file = Files.copy(ParserTest.getTestFile(filename).toPath(), tempDir.resolve(filename + ".unknown")).toFile();
+			MediaInfo expected = new MediaInfo();
+			MetadataExtractorParser.parse(file, expected);
+			for (int type : new int[] {Format.IMAGE, Format.UNKNOWN, Format.UNSET}) {
+				MediaInfo media = new MediaInfo();
+				MediaInfoParser.parse(media, file, type);
+				assertTrue(media.isMediaParsed());
+				assertTrue(media.isImage());
+				assertNotNull(media.getImageInfo());
+				assertEquals(expected.toString(), media.toString());
+				assertEquals(MetadataExtractorParser.PARSER_NAME, media.getMediaParser());
+				InputFile input = new InputFile();
+				input.setFile(file);
+				var thumbnail = Parser.getThumbnail(media, input, null, Format.IMAGE, null);
+				assertNotNull(thumbnail);
+				assertEquals(256, thumbnail.getWidth());
+				assertEquals(256, thumbnail.getHeight());
+			}
+		}
+	}
+
+	@Test
+	public void testMp3AndFlacCoversPreserveAudioMetadata(@TempDir Path tempDir) throws Exception {
+		MediaDatabase.init();
+		for (String filename : new String[] {"audio-mp3-infos.mp3", "audio-flac24.flac"}) {
+			File file = Files.copy(ParserTest.getTestFile(filename).toPath(), tempDir.resolve(filename)).toFile();
+			var audioFile = AudioFileIO.read(file);
+			audioFile.getTagOrCreateAndSetDefault().setField(ArtworkFactory.createArtworkFromFile(ParserTest.getTestFile("image-jpeg.jpg")));
+			audioFile.commit();
+			MediaInfo baseline = new MediaInfo();
+			MediaInfoParser.parse(baseline, file, Format.AUDIO);
+			assertTrue(baseline.isMediaParsed());
+			assertTrue(baseline.isAudio());
+			assertEquals(1, baseline.getImageCount());
+			assertNotNull(baseline.getThumbnail());
+			for (int type : new int[] {Format.AUDIO, Format.UNKNOWN, Format.UNSET}) {
+				MediaInfo media = new MediaInfo();
+				MediaInfoParser.parse(media, file, type);
+				assertTrue(media.isMediaParsed());
+				assertTrue(media.isAudio());
+				assertNull(media.getImageInfo(), "Embedded artwork must not be parsed as a standalone image");
+				assertEquals(baseline.toString(), media.toString());
+				assertEquals(MediaInfoParser.PARSER_NAME, media.getMediaParser());
+				assertEquals(ThumbnailSource.EMBEDDED, media.getThumbnailSource());
+				assertNotNull(media.getThumbnail());
+				assertEquals(256, media.getThumbnail().getWidth());
+				assertEquals(256, media.getThumbnail().getHeight());
+			}
 		}
 	}
 
