@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Dependencies
+
+- Bump `@types/lodash` from 4.17.27 to 4.17.28 ([#6550](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6550))
+
 ## [15.11.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.10.0...15.11.0) (2026-12-04)
 
 ### General
