@@ -39,7 +39,7 @@
     "react-movable": "3.4.1",
     "react-router": "7.18.7",
     "react-use-websocket": "4.13.0",
-    "video.js": "8.23.7"
+    "video.js": "10.3.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
