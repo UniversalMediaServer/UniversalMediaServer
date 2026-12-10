@@ -581,7 +581,8 @@ public class RendererConfigurationTest {
 		testHeaders(
 			"VLC for iOS or macOS",
 			"User-Agent: VLC%20for%20iOS/447 CFNetwork/1399 Darwin/22.1.0",
-			"User-Agent: Darwin/22.1.0, UPnP/1.0, Portable SDK for UPnP devices/1.14.13"
+			"User-Agent: Darwin/22.1.0, UPnP/1.0, Portable SDK for UPnP devices/1.14.13",
+			"User-Agent: Unspecified, UPnP/1.0, Unspecified"
 		);
 
 		testHeaders("WD TV Live", "User-Agent: INTEL_NMPR/2.1 DLNADOC/1.50 Intel MicroStack/1.0.1423");
