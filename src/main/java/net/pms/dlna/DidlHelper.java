@@ -920,7 +920,7 @@ public class DidlHelper extends DlnaHelper {
 
 	private static void addBookmark(StoreResource resource, StringBuilder sb, String title) {
 		if (resource.getMediaStatus() != null) {
-			LOGGER.debug("Setting bookmark for {} => {}", title, resource.getMediaStatus().getBookmark());
+			LOGGER.trace("Including bookmark in DIDL metadata for {}: {}", title, resource.getMediaStatus().getBookmark());
 			addXMLTagAndAttribute(sb, "sec:dcmInfo", encodeXML(String.format("CREATIONDATE=0,FOLDER=%s,BM=%d", title, resource.getMediaStatus().getBookmark())));
 		}
 	}

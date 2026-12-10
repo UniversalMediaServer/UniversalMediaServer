@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.function.LongSupplier;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.util.TimeRange;
@@ -40,11 +41,19 @@ public class ResumeObj {
 	public static final String CLEAN_REG = "_hash_(\\d+)";
 
 	private final File file;
+	private final LongSupplier currentTime;
 	private long offsetTime;
 	private long resDuration;
 	private long minDur;
+	private Long seekPosition;
+	private long seekTime;
 
 	public ResumeObj(File f) {
+		this(f, System::currentTimeMillis);
+	}
+
+	ResumeObj(File f, LongSupplier currentTime) {
+		this.currentTime = currentTime;
 		offsetTime = 0;
 		resDuration = 0;
 		file = f;
@@ -82,6 +91,9 @@ public class ResumeObj {
 	}
 
 	public long getTimeOffset() {
+		if (seekPosition != null) {
+			return seekPosition;
+		}
 		if (isDone()) {
 			return 0;
 		}
@@ -94,37 +106,59 @@ public class ResumeObj {
 	}
 
 	public void update(TimeRange range, StoreResource r) {
-		if (range.isStartOffsetAvailable() && range.getStartOrZero() > 0.0) {
-			long now = System.currentTimeMillis();
-			if (r.getMediaInfo() != null) {
-				stop(now + getTimeOffset() - (long) (range.getStart() * 1000), (long) (r.getMediaInfo().getDuration() * 1000));
-			} else {
-				stop(now + getTimeOffset() - (long) (range.getStart() * 1000), 0);
-			}
+		if (range.isStartOffsetAvailable() && Double.isFinite(range.getStart()) && range.getStart() >= 0) {
+			// A seek is an absolute position, not time spent watching. Keep it
+			// available to the stream and persist it when playback stops.
+			seekPosition = (long) (range.getStart() * 1000);
+			seekTime = currentTime.getAsLong();
 		}
 	}
 
 	public void stop(long startTime, long expDuration) {
-		long now = System.currentTimeMillis();
-		long thisPlay = now - startTime;
-		long duration = thisPlay + offsetTime;
+		long now = currentTime.getAsLong();
+		long thisPlay = Math.max(0, now - (seekPosition != null ? Math.max(startTime, seekTime) : startTime));
+		long duration = thisPlay + (seekPosition != null ? seekPosition : offsetTime);
+
+		if (thisPlay < minDur || thisPlay < CONFIGURATION.getResumeRewind()) {
+			// Even an immediate stop must remember an explicit seek, including
+			// backward seeks and zero. A brief ordinary play keeps its bookmark.
+			if (seekPosition != null) {
+				save(Math.max(seekPosition, duration - CONFIGURATION.getResumeRewind()), expDuration);
+			}
+			return;
+		}
 
 		if (expDuration > minDur && duration >= (expDuration * CONFIGURATION.getResumeBackFactor())) {
 			// We've seen the whole video (likely)
 			file.delete();
-			return;
-		}
-		if (thisPlay < CONFIGURATION.getResumeRewind()) {
-			return;
-		}
-		if (thisPlay < minDur) {
-			// too short to resume (at all)
+			offsetTime = 0;
+			seekPosition = null;
 			return;
 		}
 
-		offsetTime = duration - CONFIGURATION.getResumeRewind();
-		resDuration = expDuration;
 		LOGGER.debug("Resume stop. This segment " + thisPlay + " new time " + duration);
+		save(Math.max(0, duration - CONFIGURATION.getResumeRewind()), expDuration);
+	}
+
+	/**
+	 * Stops an original item, whose requested position is absolute rather than
+	 * relative to a previously saved resume bookmark.
+	 */
+	void stop(StoreItem item, long startTime) {
+		offsetTime = 0;
+		seekPosition = null;
+		if (item.getLastStartPosition() > 0 || item.getLastStartPositionTime() > startTime) {
+			seekPosition = (long) (item.getLastStartPosition() * 1000);
+			seekTime = Math.max(startTime, item.getLastStartPositionTime());
+		}
+		long duration = item.getMediaInfo() == null ? 0 : (long) (item.getMediaInfo().getDurationInSeconds() * 1000);
+		stop(startTime, duration);
+	}
+
+	private void save(long position, long expDuration) {
+		offsetTime = position;
+		resDuration = expDuration;
+		seekPosition = null;
 		write(offsetTime, expDuration, file);
 	}
 
@@ -188,7 +222,7 @@ public class ResumeObj {
 		File f = resumeFile(r);
 		ResumeObj obj = new ResumeObj(f);
 		obj.setMinDuration(r.minPlayTime());
-		obj.stop(startTime, (long) r.getMediaInfo().getDurationInSeconds() * 1000);
+		obj.stop(r, startTime);
 		if (obj.noResume()) {
 			return null;
 		}
