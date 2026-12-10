@@ -58,11 +58,13 @@ import net.pms.network.HTTPResource;
 import net.pms.network.mediaserver.MediaServerRequest;
 import net.pms.parsers.Parser;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.ControlPoint;
 import net.pms.renderers.devices.MediaScannerDevice;
 import net.pms.store.container.ChapterFileTranscodeVirtualFolder;
 import net.pms.store.item.DVDISOTitle;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.VirtualVideoAction;
+import net.pms.store.item.FeedItem;
 import net.pms.store.item.WebStream;
 import net.pms.util.ByteRange;
 import net.pms.util.FileUtil;
@@ -73,6 +75,7 @@ import net.pms.util.MpegUtil;
 import net.pms.util.Range;
 import net.pms.util.SubtitleUtils;
 import net.pms.util.TimeRange;
+import net.pms.util.UMSUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -235,8 +238,38 @@ public abstract class StoreItem extends StoreResource {
 		this.transcodingSettings = transcodingSettings;
 	}
 
+	public boolean isYouTubeVideo() {
+		return (this instanceof FeedItem || this instanceof WebStream) && getType() == Format.VIDEO &&
+			getSystemName() != null && UMSUtils.isYouTubeURL(getSystemName());
+	}
+
+	public boolean isDirectYouTubeVideo() {
+		return isYouTubeVideo() && (!isTranscoded() || renderer.getUmsConfiguration().isDisableTranscoding());
+	}
+
 	public boolean isTranscoded() {
 		return getTranscodingSettings() != null;
+	}
+
+	public boolean isChunkedTranscode(Renderer playbackRenderer) {
+		return isTranscoded() && playbackRenderer.isChunkedTransfer() && length() == TRANS_SIZE;
+	}
+
+	/**
+	 * @return whether this item is an unbounded, non-seekable live stream (radio-style) that must
+	 * be served as a single persistent HTTP 200 response without byte ranges, rather than as a
+	 * seekable file.
+	 */
+	public boolean isUnboundedLiveStream() {
+		return false;
+	}
+
+	/**
+	 * @return whether this audio item should be advertised with the UPnP class
+	 * "object.item.audioItem.audioBroadcast" (internet radio) instead of "musicTrack".
+	 */
+	public boolean isAudioBroadcast() {
+		return false;
 	}
 
 	public boolean isTimeSeekable() {
@@ -434,12 +467,12 @@ public abstract class StoreItem extends StoreResource {
 	 * @return An TranscodingSettings if transcoding or null if streaming
 	 */
 	public TranscodingSettings resolveTranscodingSettings() {
-		if (renderer instanceof MediaScannerDevice) {
+		if (renderer instanceof MediaScannerDevice || renderer instanceof ControlPoint) {
 			return null;
 		}
 
 		if (renderer.getUmsConfiguration().isDisableTranscoding()) {
-			LOGGER.debug("Final verdict: \"{}\" will be streamed since transcoding is disabled", getName());
+			LOGGER.trace("Final verdict: \"{}\" will be streamed since transcoding is disabled", getName());
 			return null;
 		}
 
@@ -518,7 +551,7 @@ public abstract class StoreItem extends StoreResource {
 		skipTranscode = format.skip(configurationSkipExtensions, rendererSkipExtensions);
 
 		if (skipTranscode) {
-			LOGGER.debug("Final verdict: \"{}\" will be streamed since it is forced by configuration", getName());
+			LOGGER.trace("Final verdict: \"{}\" will be streamed since it is forced by configuration", getName());
 			return null;
 		}
 
@@ -604,18 +637,18 @@ public abstract class StoreItem extends StoreResource {
 			 * to subtitles or some other renderer incompatibility
 			 */
 			if (forceTranscode || (isIncompatible && !isSkipTranscode())) {
-				if (parserV2) {
-					LOGGER.debug("Final verdict: \"{}\" will be transcoded with transcodingSettings \"{}\" with mime type \"{}\"", getName(),
+				if (parserV2 && LOGGER.isTraceEnabled()) {
+					LOGGER.trace("Final verdict: \"{}\" will be transcoded with transcodingSettings \"{}\" with mime type \"{}\"", getName(),
 							resolvedTranscodingSettings.toString(), getMimeType(resolvedTranscodingSettings));
-				} else {
-					LOGGER.debug("Final verdict: \"{}\" will be transcoded with transcodingSettings \"{}\"", getName(), resolvedTranscodingSettings.toString());
+				} else if (LOGGER.isTraceEnabled()) {
+					LOGGER.trace("Final verdict: \"{}\" will be transcoded with transcodingSettings \"{}\"", getName(), resolvedTranscodingSettings.toString());
 				}
 			} else {
 				resolvedTranscodingSettings = null;
-				LOGGER.debug("Final verdict: \"{}\" will be streamed", getName());
+				LOGGER.trace("Final verdict: \"{}\" will be streamed", getName());
 			}
 		} else {
-			LOGGER.debug("Final verdict: \"{}\" will be streamed because no compatible engine was found", getName());
+			LOGGER.trace("Final verdict: \"{}\" will be streamed because no compatible engine was found", getName());
 		}
 		return resolvedTranscodingSettings;
 	}
@@ -640,6 +673,12 @@ public abstract class StoreItem extends StoreResource {
 		// Use our best guess if we have no valid mime type
 		if (mime == null || mime.contains("/transcode")) {
 			mime = HTTPResource.getDefaultMimeType(getType());
+		}
+
+		// DLNA protocolInfo wants a bare mime type; parameters like YouTube's codecs="avc1.64002a" break the profile lookup and the DIDL.
+		int parameter = mime.indexOf(';');
+		if (parameter > -1) {
+			mime = mime.substring(0, parameter).trim();
 		}
 
 		return mime;
