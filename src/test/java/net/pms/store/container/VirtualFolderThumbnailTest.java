@@ -32,12 +32,12 @@ class VirtualFolderThumbnailTest {
 	}
 
 	@Test
-	void prefersFolderThenConfiguredNamesThenAlbumArt(@TempDir Path directory) throws IOException {
+	void prefersConfiguredNamesThenLegacyNames(@TempDir Path directory) throws IOException {
 		File albumArt = Files.createFile(directory.resolve("AlbumArtSmall.png")).toFile();
 		File cover = Files.createFile(directory.resolve("cover.png")).toFile();
 		File front = Files.createFile(directory.resolve("front.jpg")).toFile();
 		File folder = Files.createFile(directory.resolve("folder.jpg")).toFile();
-		List<String> names = List.of("front", "cover");
+		List<String> names = List.of("folder", "front", "cover");
 
 		assertEquals(folder, SystemFilesHelper.getFolderThumbnail(directory.toFile(), names));
 		Files.delete(folder.toPath());
