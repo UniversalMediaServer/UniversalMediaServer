@@ -23,7 +23,10 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -31,6 +34,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.pms.dlna.DLNAThumbnail;
+import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.image.ImageFormat;
 import net.pms.util.FileUtil;
 
@@ -57,126 +61,105 @@ public class SystemFilesHelper {
 	private SystemFilesHelper() {
 	}
 
-	/**
-	 * Default "folder" logic.
-	 *
-	 * @param folder
-	 * @return
-	 */
+	/** Uses the legacy folder.* and albumart names. */
 	public static File getFolderThumbnail(File folder) {
-		return getFolderThumbnail(folder, "folder");
+		return getFolderThumbnail(folder, List.of());
 	}
 
-	/**
-	 * Looks for folder.* first, then the configured basenames in order, then albumart.
-	 * An empty list uses the original first-match lookup.
-	 *
-	 * @param folder the directory to search
-	 * @param additionalNames the lowercased cover basenames in priority order
-	 * @return the selected cover file, or null
-	 */
-	public static File getFolderThumbnail(File folder, List<String> additionalNames) {
-		if (additionalNames.isEmpty()) {
-			return getFolderThumbnail(folder);
-		}
-		if (folder == null || !folder.isDirectory()) {
-			return null;
-		}
+	/** Configured names first, followed by the legacy folder.* and albumart names. */
+	public static File getFolderThumbnail(File folder, List<String> names) {
+		List<File> candidates = getFolderThumbnails(folder, names);
+		return candidates.isEmpty() ? null : candidates.getFirst();
+	}
 
-		File best = null;
-		int bestPriority = Integer.MAX_VALUE;
-		try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder.toPath())) {
-			for (Path entry : entries) {
-				String name = entry.getFileName().toString().toLowerCase(Locale.ROOT);
-				int priority = getFolderThumbnailPriority(name, additionalNames);
-				if (priority >= 0 && priority < bestPriority && isPotentialThumbnail(name)) {
-					File candidate = entry.toFile();
-					if (candidate.isFile()) {
-						if (priority == 0) {
-							return candidate;
-						}
-						best = candidate;
-						bestPriority = priority;
-					}
+	/** All readable candidates, ordered independently of filesystem enumeration. */
+	public static List<File> getFolderThumbnails(File folder, List<String> names) {
+		return getFolderThumbnails(listFiles(folder), names);
+	}
+
+	/** Also used for virtual folders that combine several physical directories. */
+	public static List<File> getFolderThumbnails(Collection<File> files, List<String> names) {
+		return files.stream().filter(file -> file.isFile() && file.canRead())
+			.filter(file -> isFolderThumbnail(file, true, names)).distinct()
+			.sorted(Comparator.comparingInt((File file) -> getFolderThumbnailPriority(file.getName(), names))
+				.thenComparing(file -> file.getName().toLowerCase(Locale.ROOT))
+				.thenComparing(File::getName).thenComparing(File::getAbsolutePath)).toList();
+	}
+
+	private static List<File> listFiles(File folder) {
+		List<File> files = new ArrayList<>();
+		if (folder != null && folder.isDirectory()) {
+			try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder.toPath())) {
+				for (Path entry : entries) {
+					files.add(entry.toFile());
 				}
+			} catch (IOException | DirectoryIteratorException e) {
+				LOGGER.debug("Could not read thumbnail directory {}: {}", folder, e.getMessage());
 			}
-		} catch (IOException | DirectoryIteratorException e) {
-			LOGGER.warn("An error occurred while trying to browse folder \"{}\": {}", folder.getAbsolutePath(), e.getMessage());
-			LOGGER.trace("", e);
 		}
-		return best;
+		return files;
 	}
 
-	/**
-	 * Ranks a lowercased filename by the folder cover naming rules. The caller checks the extension.
-	 *
-	 * @return zero for folder.*, the next ranks for the additional names, the last rank
-	 *         for albumart, or -1 for an unrelated name
-	 */
-	public static int getFolderThumbnailPriority(String fileName, List<String> additionalNames) {
-		if (fileName.startsWith("folder.")) {
-			return 0;
-		}
-		if (!additionalNames.isEmpty()) {
-			int dot = fileName.lastIndexOf('.');
-			for (int i = 0; i < additionalNames.size(); i++) {
-				String baseName = additionalNames.get(i);
-				if (baseName.length() == dot && fileName.startsWith(baseName)) {
-					return i + 1;
+	/** A corrupt or deleted candidate must not prevent trying the next cover. */
+	public static DLNAThumbnailInputStream openThumbnail(Collection<File> candidates) {
+		for (File candidate : candidates) {
+			try {
+				DLNAThumbnailInputStream thumbnail = ThumbnailStore.getThumbnailInputStreamForFile(candidate);
+				if (thumbnail != null) {
+					return thumbnail;
 				}
+			} catch (IOException e) {
+				LOGGER.debug("Could not read thumbnail {}: {}", candidate, e.getMessage());
 			}
-		}
-		return fileName.contains("albumart") ? additionalNames.size() + 1 : -1;
-	}
-
-	/**
-	 * Returns the first {@link File} in a specified folder that is considered a
-	 * "folder thumbnail" by naming convention.
-	 *
-	 * @param folder the folder to search for a folder thumbnail.
-	 * @return The first "folder thumbnail" file in {@code folder} or
-	 *         {@code null} if none was found.
-	 */
-	public static File getFolderThumbnail(File folder, String thumbFilename) {
-		return getFolderThumbnail(folder, thumbFilename, true);
-	}
-
-	/**
-	 * Finds an image with the exact basename of a resource.
-	 */
-	public static File getNamedThumbnail(File folder, String thumbFilename) {
-		return getFolderThumbnail(folder, thumbFilename, false);
-	}
-
-	private static File getFolderThumbnail(File folder, String thumbFilename, boolean includeAlbumArt) {
-		if (folder == null || !folder.isDirectory()) {
-			return null;
-		}
-
-		String thumbPrefix = Paths.get(thumbFilename).getFileName().toString() + ".";
-
-		try (DirectoryStream<Path> folderThumbnails = Files.newDirectoryStream(folder.toPath(), (Path entry) -> {
-			Path fileNamePath = entry.getFileName();
-			if (fileNamePath == null) {
-				return false;
-			}
-			String fileName = fileNamePath.toString();
-			String fileNameLower = fileName.toLowerCase(Locale.ROOT);
-			boolean matchesPrefix = fileName.startsWith(thumbPrefix);
-			if (includeAlbumArt) {
-				return (matchesPrefix || fileNameLower.contains("albumart")) && isPotentialThumbnail(fileNameLower);
-			}
-			return matchesPrefix && fileName.lastIndexOf('.') == thumbPrefix.length() - 1 &&
-				isPotentialThumbnail(fileNameLower) && Files.isRegularFile(entry);
-		})) {
-			for (Path folderThumbnail : folderThumbnails) {
-				return folderThumbnail.toFile();
-			}
-		} catch (IOException e) {
-			LOGGER.warn("An error occurred while trying to browse folder \"{}\": {}", folder.getAbsolutePath(), e.getMessage());
-			LOGGER.trace("", e);
 		}
 		return null;
+	}
+
+	/**
+	 * Names may be basenames (cover) or exact image filenames (cover.jpg).
+	 * Basenames from existing v16 configurations remain supported. The first
+	 * matching entry wins; legacy names are retained as fallbacks.
+	 */
+	public static int getFolderThumbnailPriority(String fileName, List<String> names) {
+		if (fileName == null) {
+			return -1;
+		}
+		String lower = fileName.toLowerCase(Locale.ROOT);
+		int dot = lower.lastIndexOf('.');
+		for (int i = 0; i < names.size(); i++) {
+			String name = names.get(i).toLowerCase(Locale.ROOT);
+			boolean matches = isPotentialThumbnail(name) ? lower.equals(name) :
+				dot == name.length() && lower.startsWith(name);
+			if (matches) {
+				return i;
+			}
+		}
+		if (lower.startsWith("folder.")) {
+			return names.size();
+		}
+		return lower.contains("albumart") ? names.size() + 1 : -1;
+	}
+
+	/** Finds a named image, retaining the legacy albumart fallback. */
+	public static File getFolderThumbnail(File folder, String thumbFilename) {
+		List<File> files = listFiles(folder).stream()
+			.filter(file -> isPotentialThumbnail(file) && file.canRead())
+			.filter(file -> file.getName().toLowerCase(Locale.ROOT).startsWith(
+				Paths.get(thumbFilename).getFileName().toString().toLowerCase(Locale.ROOT) + ".") ||
+				file.getName().toLowerCase(Locale.ROOT).contains("albumart"))
+			.sorted(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER)
+				.thenComparing(File::getName)).toList();
+		return files.isEmpty() ? null : files.getFirst();
+	}
+
+	/** Finds an image with the exact basename of a resource. */
+	public static File getNamedThumbnail(File folder, String thumbFilename) {
+		String prefix = thumbFilename.toLowerCase(Locale.ROOT) + ".";
+		return listFiles(folder).stream().filter(SystemFilesHelper::isPotentialThumbnail)
+			.filter(File::canRead).filter(file -> file.getName().toLowerCase(Locale.ROOT).startsWith(prefix) &&
+				file.getName().lastIndexOf('.') == prefix.length() - 1)
+			.sorted(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER)
+				.thenComparing(File::getName)).findFirst().orElse(null);
 	}
 
 	/**
@@ -196,8 +179,8 @@ public class SystemFilesHelper {
 		File[] siblings = folder.listFiles();
 		if (siblings != null) {
 			for (File sibling : siblings) {
-				if (sibling.isFile() && !sibling.getName().equalsIgnoreCase(cover.getName()) &&
-						isThumbnailOf(sibling.getName(), baseName)) {
+				if (sibling.isFile() && isThumbnailOf(sibling.getName(), baseName) &&
+						!Files.isSameFile(sibling.toPath(), cover.toPath())) {
 					if (!sibling.delete()) {
 						LOGGER.warn("cannot remove the previous cover {}", sibling);
 					}
@@ -213,7 +196,7 @@ public class SystemFilesHelper {
 	 */
 	private static boolean isThumbnailOf(String fileName, String baseName) {
 		String prefix = baseName + ".";
-		if (!fileName.startsWith(prefix)) {
+		if (!fileName.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) {
 			return false;
 		}
 		String extension = fileName.substring(prefix.length());
@@ -265,10 +248,14 @@ public class SystemFilesHelper {
 		if (StringUtils.isBlank(fileName)) {
 			return false;
 		}
-		if (evaluateExtension && !isPotentialThumbnail(fileName)) {
-			return false;
+		if (evaluateExtension) {
+			return isPotentialThumbnail(fileName) && getFolderThumbnailPriority(fileName, additionalNames) >= 0;
 		}
-		return getFolderThumbnailPriority(fileName.toLowerCase(Locale.ROOT), additionalNames) >= 0;
+		// Used before writing playlist art: another extension of this basename
+		// could overwrite or delete an image reserved for the folder.
+		String basename = FileUtil.getFileNameWithoutExtension(fileName);
+		return THUMBNAIL_EXTENSIONS.stream().anyMatch(extension ->
+			getFolderThumbnailPriority(basename + "." + extension, additionalNames) >= 0);
 	}
 
 	/**
@@ -283,8 +270,16 @@ public class SystemFilesHelper {
 	 */
 	public static Set<File> getPotentialFileThumbnails(File audioVideoFile, boolean existingOnly) {
 		File file;
-		Set<File> potentialMatches = new HashSet<>(THUMBNAIL_EXTENSIONS.size() * 2);
-		for (String extension : THUMBNAIL_EXTENSIONS) {
+		Set<File> potentialMatches = new LinkedHashSet<>();
+		if (existingOnly) {
+			listFiles(audioVideoFile.getAbsoluteFile().getParentFile()).stream()
+				.filter(SystemFilesHelper::isPotentialThumbnail).filter(File::canRead)
+				.filter(candidate -> isFileThumbnail(candidate, audioVideoFile))
+				.sorted(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER)
+					.thenComparing(File::getName)).forEach(potentialMatches::add);
+			return potentialMatches;
+		}
+		for (String extension : THUMBNAIL_EXTENSIONS.stream().sorted().toList()) {
 			file = FileUtil.replaceExtension(audioVideoFile, extension, false, true);
 			if (!existingOnly || file.exists()) {
 				potentialMatches.add(file);
@@ -295,6 +290,14 @@ public class SystemFilesHelper {
 			}
 		}
 		return potentialMatches;
+	}
+
+	private static boolean isFileThumbnail(File image, File media) {
+		String imageName = image.getName().toLowerCase(Locale.ROOT);
+		String mediaName = media.getName().toLowerCase(Locale.ROOT);
+		String base = FileUtil.getFileNameWithoutExtension(mediaName);
+		String imageBase = FileUtil.getFileNameWithoutExtension(imageName);
+		return imageBase.equals(base) || imageBase.equals(mediaName + ".cover");
 	}
 
 	/**
@@ -323,7 +326,7 @@ public class SystemFilesHelper {
 	 */
 	public static boolean isPotentialThumbnail(String fileName) {
 		String extension = FileUtil.getExtension(fileName);
-		return extension != null && THUMBNAIL_EXTENSIONS.contains(extension);
+		return extension != null && THUMBNAIL_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT));
 	}
 
 	/**
