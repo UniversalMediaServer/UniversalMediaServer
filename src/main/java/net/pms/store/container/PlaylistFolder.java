@@ -269,7 +269,7 @@ public final class PlaylistFolder extends StoreContainer {
 
 		if (!isweb) {
 			List<String> thumbnailNames = renderer.getUmsConfiguration().getFolderThumbnailNames();
-			DLNAThumbnailInputStream folderImage = readDiskThumbnail(SystemFilesHelper.getFolderThumbnail(uriAsFile.getParentFile(), thumbnailNames));
+			DLNAThumbnailInputStream folderImage = SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(uriAsFile.getParentFile(), thumbnailNames));
 			if (folderImage != null) {
 				return folderImage;
 			}

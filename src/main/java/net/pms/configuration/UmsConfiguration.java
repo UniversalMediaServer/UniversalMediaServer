@@ -3924,7 +3924,7 @@ public class UmsConfiguration extends BaseConfiguration {
 	private List<String> ignoredSystemFolderNames = List.of(".unwanted", "$RECYCLE.BIN", "System Volume Information", "CacheClip");
 
 	/**
-	 * Returns the optional folder cover basenames, lowercased and in priority order.
+	 * Returns optional cover basenames or exact filenames, lowercased and in priority order.
 	 */
 	public List<String> getFolderThumbnailNames() {
 		String names = getString(KEY_FOLDER_THUMBNAIL_NAMES, null);
@@ -3933,7 +3933,8 @@ public class UmsConfiguration extends BaseConfiguration {
 		}
 		return Arrays.stream(names.split(","))
 			.map(String::trim)
-			.filter(name -> !name.isEmpty())
+			.filter(name -> !name.isEmpty() && !name.equals(".") && !name.equals("..") &&
+				name.chars().noneMatch(c -> c == '/' || c == '\\' || c == '*' || c == '?' || c == ':' || Character.isISOControl(c)))
 			.map(name -> name.toLowerCase(Locale.ROOT))
 			.distinct()
 			.toList();

@@ -61,7 +61,7 @@ public class MusicAlbumFolder extends VirtualFolderDbIdNamed {
 	}
 
 	@Override
-	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
+	protected DLNAThumbnailInputStream getCachedAlbumThumbnailInputStream() throws IOException {
 		String mbid = getMediaIdent();
 		// Through the store, so the cover is read from the database and decoded once
 		DLNAThumbnailInputStream thumbnail = ThumbnailStore.getThumbnailInputStreamForKey(mbid, () -> {
@@ -75,6 +75,6 @@ public class MusicAlbumFolder extends VirtualFolderDbIdNamed {
 			}
 			return thumbnail;
 		}
-		return super.getThumbnailInputStream();
+		return null;
 	}
 }
