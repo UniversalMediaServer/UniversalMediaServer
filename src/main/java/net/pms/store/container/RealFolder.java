@@ -31,7 +31,6 @@ import net.pms.platform.PlatformUtils;
 import net.pms.renderers.Renderer;
 import net.pms.store.SystemFileResource;
 import net.pms.store.SystemFilesHelper;
-import net.pms.store.ThumbnailStore;
 import net.pms.util.ProcessUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -163,18 +162,10 @@ public class RealFolder extends VirtualFolder implements SystemFileResource {
 
 	@Override
 	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
-		File cachedThumbnail = SystemFilesHelper.getFolderThumbnail(directory, renderer.getUmsConfiguration().getFolderThumbnailNames());
-
-		DLNAThumbnailInputStream result = null;
-		try {
-			if (cachedThumbnail != null) {
-				result = ThumbnailStore.getThumbnailInputStreamForFile(cachedThumbnail);
-			} else if (getMediaInfo() != null && getMediaInfo().getThumbnail() != null) {
-				result = getMediaInfo().getThumbnailInputStream();
-			}
-		} catch (IOException e) {
-			LOGGER.debug("An error occurred while getting thumbnail for \"{}\", using generic thumbnail instead: {}", getName(), e.getMessage());
-			LOGGER.trace("", e);
+		DLNAThumbnailInputStream result = SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(
+			directory, renderer.getUmsConfiguration().getFolderThumbnailNames()));
+		if (result == null && getMediaInfo() != null) {
+			result = getMediaInfo().getThumbnailInputStream();
 		}
 		return result != null ? result : super.getThumbnailInputStream();
 	}

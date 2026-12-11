@@ -17,10 +17,12 @@
 package net.pms.store.container;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.Map.Entry;
 import net.pms.configuration.sharedcontent.VirtualFolderContent;
 import net.pms.database.MediaTableFiles;
+import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.formats.Format;
 import net.pms.formats.FormatFactory;
 import net.pms.renderers.Renderer;
@@ -299,31 +301,16 @@ public class VirtualFolder extends StoreContainer {
 		Set<File> images = new HashSet<>();
 		Set<File> audioVideo = new HashSet<>();
 		List<String> thumbnailNames = renderer.getUmsConfiguration().getFolderThumbnailNames();
-		boolean useCoverPriorities = !thumbnailNames.isEmpty();
-		int coverPriority = Integer.MAX_VALUE;
-		if (useCoverPriorities) {
-			potentialCover = null;
-		}
+		List<File> covers = SystemFilesHelper.getFolderThumbnails(childrenFiles, thumbnailNames);
+		potentialCover = covers.isEmpty() ? null : covers.getFirst();
 		Iterator<File> iterator = childrenFiles.iterator();
 		while (iterator.hasNext()) {
 			File file = iterator.next();
 			if (file.isFile()) {
-				String fileName = file.getName();
-				if (useCoverPriorities) {
-					fileName = fileName.toLowerCase(Locale.ROOT);
-				}
-				if (SystemFilesHelper.isPotentialThumbnail(fileName)) {
-					String coverName = useCoverPriorities ? fileName : fileName.toLowerCase(Locale.ROOT);
-					int priority = SystemFilesHelper.getFolderThumbnailPriority(coverName, thumbnailNames);
-					if (priority >= 0) {
-						if (!useCoverPriorities || priority < coverPriority) {
-							potentialCover = file;
-							coverPriority = priority;
-						}
-						iterator.remove();
-					} else {
-						images.add(file);
-					}
+				if (SystemFilesHelper.isFolderThumbnail(file, true, thumbnailNames)) {
+					iterator.remove();
+				} else if (SystemFilesHelper.isPotentialThumbnail(file)) {
+					images.add(file);
 				} else {
 					Format format = FormatFactory.getAssociatedFormat(file.getAbsolutePath());
 					if (format != null && (format.isAudio() || format.isVideo())) {
@@ -414,11 +401,17 @@ public class VirtualFolder extends StoreContainer {
 		if (images.isEmpty() || audioVideo.isEmpty()) {
 			return;
 		}
+		Map<File, List<File>> imagesByPath = new HashMap<>();
+		for (File image : images) {
+			imagesByPath.computeIfAbsent(thumbnailPathKey(image), key -> new ArrayList<>()).add(image);
+		}
 		Set<File> thumbnails = new HashSet<>();
 		for (File mediaFile : audioVideo) {
 			for (File candidate : SystemFilesHelper.getPotentialFileThumbnails(mediaFile, false)) {
-				if (images.remove(candidate)) {
-					thumbnails.add(candidate);
+				List<File> matches = imagesByPath.remove(thumbnailPathKey(candidate));
+				if (matches != null) {
+					images.removeAll(matches);
+					thumbnails.addAll(matches);
 				}
 			}
 			if (images.isEmpty()) {
@@ -430,10 +423,18 @@ public class VirtualFolder extends StoreContainer {
 		childrenFiles.removeIf(thumbnails::remove);
 	}
 
-	/**
-	 * @return the potentialCover
-	 * @since 1.50
-	 */
+	private static File thumbnailPathKey(File file) {
+		return new File(file.getAbsoluteFile().getParentFile(), file.getName().toLowerCase(Locale.ROOT));
+	}
+
+	/** Selects the virtual folder artwork even before its children are discovered. */
+	@Override
+	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
+		DLNAThumbnailInputStream thumbnail = SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(
+			getFilesListForDirectories(), renderer.getUmsConfiguration().getFolderThumbnailNames()));
+		return thumbnail != null ? thumbnail : super.getThumbnailInputStream();
+	}
+
 	public File getPotentialCover() {
 		return potentialCover;
 	}
