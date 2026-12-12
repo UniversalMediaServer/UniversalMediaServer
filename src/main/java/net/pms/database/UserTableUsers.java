@@ -188,7 +188,7 @@ public final class UserTableUsers extends UserTable {
 		if (connection == null || username == null || "".equals(username) || password == null || "".equals(password)) {
 			return;
 		}
-	
+
 		LOGGER.debug("Creating user: {}", username);
 		try (PreparedStatement insertStatement = connection.prepareStatement(SQL_INSERT_USER, Statement.RETURN_GENERATED_KEYS)) {
 			insertStatement.clearParameters();
