@@ -188,7 +188,8 @@ public final class UserTableUsers extends UserTable {
 		if (connection == null || username == null || "".equals(username) || password == null || "".equals(password)) {
 			return;
 		}
-		LOGGER.info("Creating user: {}", username);
+	
+		LOGGER.debug("Creating user: {}", username);
 		try (PreparedStatement insertStatement = connection.prepareStatement(SQL_INSERT_USER, Statement.RETURN_GENERATED_KEYS)) {
 			insertStatement.clearParameters();
 			insertStatement.setString(1, StringUtils.left(username, 255));
@@ -296,7 +297,7 @@ public final class UserTableUsers extends UserTable {
 	}
 
 	public static User getUserByUsername(final Connection connection, final String username) {
-		LOGGER.info("Finding user: {} ", username);
+		LOGGER.debug("Finding user: {} ", username);
 		try (PreparedStatement statement = connection.prepareStatement(SQL_GET_BY_USERNAME)) {
 			statement.setString(1, StringUtils.left(username, 255));
 			try (ResultSet resultSet = statement.executeQuery()) {
@@ -311,7 +312,7 @@ public final class UserTableUsers extends UserTable {
 	}
 
 	public static User getUserByUserId(final Connection connection, final int id) {
-		LOGGER.info("Finding user id: {} ", id);
+		LOGGER.debug("Finding user id: {} ", id);
 		try (PreparedStatement statement = connection.prepareStatement(SQL_GET_BY_ID)) {
 			statement.setInt(1, id);
 			try (ResultSet resultSet = statement.executeQuery()) {
@@ -327,7 +328,7 @@ public final class UserTableUsers extends UserTable {
 
 	public static List<User> getAllUsers(final Connection connection) {
 		List<User> result = new ArrayList<>();
-		LOGGER.info("Listing all users");
+		LOGGER.debug("Listing all users");
 		try (
 			Statement statement = connection.createStatement();
 			ResultSet resultSet = statement.executeQuery(SQL_GET_ALL);
