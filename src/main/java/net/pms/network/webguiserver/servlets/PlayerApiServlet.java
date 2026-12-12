@@ -161,9 +161,10 @@ public class PlayerApiServlet extends GuiHttpServlet {
 				respondUnauthorized(req, resp);
 				return;
 			}
+
 			if (
 				!renderer.havePermission(Permissions.WEB_PLAYER_BROWSE) ||
-				renderer.getUserId() != getLoggedInUserId(req)
+				renderer.getAccountUserId() != getLoggedInUserId(req)
 			) {
 				respondForbidden(req, resp);
 				return;
