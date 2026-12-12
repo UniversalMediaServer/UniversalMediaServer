@@ -57,11 +57,13 @@ public class RendererUser {
 		if (StringUtils.isBlank(uuid)) {
 			return;
 		}
+
 		String uuidLowerCase = uuid.toLowerCase();
 		if (userId == getUserId(uuidLowerCase)) {
 			LOGGER.trace("Renderer User: No change made, {} is already linked to userId {}", uuidLowerCase, userId);
 			return;
 		}
+
 		if (userId > -1) {
 			if (AccountService.getUserById(userId) == null) {
 				LOGGER.error("Renderer User: trying to link renderer {} to inexistant userId {}", uuidLowerCase, userId);

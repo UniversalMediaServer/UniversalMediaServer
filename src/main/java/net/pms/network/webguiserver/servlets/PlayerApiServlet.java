@@ -133,32 +133,51 @@ public class PlayerApiServlet extends GuiHttpServlet {
 		}
 	}
 
+	protected int getLoggedInUserId(HttpServletRequest req) {
+		int userId;
+		Account account = AuthService.getAccountLoggedIn(req);
+		if (account == null) {
+			userId = 0;
+		} else {
+			userId = account.getUser().getId();
+			if (userId == Integer.MAX_VALUE) {
+				userId = 0;
+			}
+		}
+		return userId;
+	}
+
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
 		try {
-			JsonObject action = getJsonObjectFromBody(req);
-			if (!action.has("uuid")) {
+			JsonObject requestBody = getJsonObjectFromBody(req);
+			if (!requestBody.has("uuid")) {
 				respondBadRequest(req, resp);
 				return;
 			}
-			String uuid = action.get("uuid").getAsString();
+			String uuid = requestBody.get("uuid").getAsString();
 			WebGuiRenderer renderer = getRenderer(req, uuid);
 			if (renderer == null) {
 				respondUnauthorized(req, resp);
 				return;
 			}
-			if (!renderer.havePermission(Permissions.WEB_PLAYER_BROWSE)) {
+
+			if (
+				!renderer.havePermission(Permissions.WEB_PLAYER_BROWSE) ||
+				renderer.getAccountUserId() != getLoggedInUserId(req)
+			) {
 				respondForbidden(req, resp);
 				return;
 			}
+
 			renderer.setActive(true);
 			var path = req.getPathInfo();
 			switch (path) {
 				case "/browse" -> {
-					if (action.has("id")) {
-						String id = action.get("id").getAsString();
-						String search = action.has("search") ? action.get("search").getAsString() : null;
-						String lang = action.has("lang") ? action.get("lang").getAsString() : null;
+					if (requestBody.has("id")) {
+						String id = requestBody.get("id").getAsString();
+						String search = requestBody.has("search") ? requestBody.get("search").getAsString() : null;
+						String lang = requestBody.has("lang") ? requestBody.get("lang").getAsString() : null;
 						JsonObject browse = getBrowsePage(renderer, id, search, lang);
 						if (browse != null) {
 							respond(req, resp, browse.toString(), 200, "application/json");
@@ -172,9 +191,9 @@ public class PlayerApiServlet extends GuiHttpServlet {
 					respond(req, resp, "{}", 200, "application/json");
 				}
 				case "/play" -> {
-					if (action.has("id")) {
-						String id = action.get("id").getAsString();
-						String lang = action.has("lang") ? action.get("lang").getAsString() : null;
+					if (requestBody.has("id")) {
+						String id = requestBody.get("id").getAsString();
+						String lang = requestBody.has("lang") ? requestBody.get("lang").getAsString() : null;
 						JsonObject play = getPlayPage(renderer, id, lang);
 						if (play != null) {
 							respond(req, resp, play.toString(), 200, "application/json");
@@ -188,8 +207,8 @@ public class PlayerApiServlet extends GuiHttpServlet {
 						respondForbidden(req, resp);
 					} else if (!TMDB.isReady()) {
 						respondNotFound(req, resp);
-					} else if (action.has("id")) {
-						String id = action.get("id").getAsString();
+					} else if (requestBody.has("id")) {
+						String id = requestBody.get("id").getAsString();
 						JsonObject edit = getEditData(renderer, id);
 						if (edit != null) {
 							respond(req, resp, edit.toString(), 200, "application/json");
@@ -203,21 +222,26 @@ public class PlayerApiServlet extends GuiHttpServlet {
 						respondForbidden(req, resp);
 					} else if (!TMDB.isReady()) {
 						respondNotFound(req, resp);
-					} else if (action.has("id") && !action.get("id").isJsonNull() &&
-						action.has("media_type") && !action.get("media_type").isJsonNull() &&
-						action.has("search") && !action.get("search").isJsonNull()) {
-						String id = action.get("id").getAsString();
-						String mediaType = action.get("media_type").getAsString();
-						String search = action.get("search").getAsString();
+					} else if (
+						requestBody.has("id") &&
+						!requestBody.get("id").isJsonNull() &&
+						requestBody.has("media_type") &&
+						!requestBody.get("media_type").isJsonNull() &&
+						requestBody.has("search") &&
+						!requestBody.get("search").isJsonNull()
+					) {
+						String id = requestBody.get("id").getAsString();
+						String mediaType = requestBody.get("media_type").getAsString();
+						String search = requestBody.get("search").getAsString();
 						Integer year = null;
-						if (action.has("year") && !action.get("year").isJsonNull()) {
+						if (requestBody.has("year") && !requestBody.get("year").isJsonNull()) {
 							try {
-								year = action.get("year").getAsInt();
+								year = requestBody.get("year").getAsInt();
 							} catch (NumberFormatException e) {
 								//empty string
 							}
 						}
-						String lang = action.has("lang") && !action.get("lang").isJsonNull() ? action.get("lang").getAsString() : null;
+						String lang = requestBody.has("lang") && !requestBody.get("lang").isJsonNull() ? requestBody.get("lang").getAsString() : null;
 						JsonArray editResults = getMetadataResults(renderer, id, mediaType, search, year, lang);
 						if (editResults != null) {
 							respond(req, resp, editResults.toString(), 200, "application/json");
@@ -231,14 +255,19 @@ public class PlayerApiServlet extends GuiHttpServlet {
 						respondForbidden(req, resp);
 					} else if (!TMDB.isReady()) {
 						respondNotFound(req, resp);
-					} else if (action.has("id") && !action.get("id").isJsonNull() &&
-						action.has("tmdb_id") && !action.get("tmdb_id").isJsonNull() &&
-						action.has("media_type") && !action.get("media_type").isJsonNull()) {
-						String id = action.get("id").getAsString();
-						Long tmdbId = action.get("tmdb_id").getAsLong();
-						String mediaType = action.get("media_type").getAsString();
-						//Long episode = action.has("episode") && !action.get("episode").isJsonNull() ? action.get("episode").getAsLong() : null;
-						//Long season = action.has("season") && !action.get("season").isJsonNull() ? action.get("season").getAsLong() : null;
+					} else if (
+						requestBody.has("id") &&
+						!requestBody.get("id").isJsonNull() &&
+						requestBody.has("tmdb_id") &&
+						!requestBody.get("tmdb_id").isJsonNull() &&
+						requestBody.has("media_type") &&
+						!requestBody.get("media_type").isJsonNull()
+					) {
+						String id = requestBody.get("id").getAsString();
+						Long tmdbId = requestBody.get("tmdb_id").getAsLong();
+						String mediaType = requestBody.get("media_type").getAsString();
+						//Long episode = requestBody.has("episode") && !requestBody.get("episode").isJsonNull() ? requestBody.get("episode").getAsLong() : null;
+						//Long season = requestBody.has("season") && !requestBody.get("season").isJsonNull() ? requestBody.get("season").getAsLong() : null;
 						boolean changed = setMetadata(renderer, id, tmdbId, mediaType);
 						if (changed) {
 							respond(req, resp, "{}", 200, "application/json");
@@ -249,25 +278,15 @@ public class PlayerApiServlet extends GuiHttpServlet {
 				}
 				case "/setFullyPlayed" -> {
 					if (
-						action.has("id") &&
-						!action.get("id").isJsonNull() &&
-						action.has("fullyPlayed") &&
-						!action.get("fullyPlayed").isJsonNull()
+						requestBody.has("id") &&
+						!requestBody.get("id").isJsonNull() &&
+						requestBody.has("fullyPlayed") &&
+						!requestBody.get("fullyPlayed").isJsonNull()
 					) {
-						String id = action.get("id").getAsString();
-						boolean fullyPlayed = action.get("fullyPlayed").getAsBoolean();
+						String id = requestBody.get("id").getAsString();
+						boolean fullyPlayed = requestBody.get("fullyPlayed").getAsBoolean();
 
-						int userId;
-						Account account = AuthService.getAccountLoggedIn(req);
-						if (account == null) {
-							userId = 0;
-						} else {
-							userId = account.getUser().getId();
-							if (userId == Integer.MAX_VALUE) {
-								userId = 0;
-							}
-						}
-
+						int userId = getLoggedInUserId(req);
 						boolean changed = setFullyPlayed(renderer, id, fullyPlayed, userId);
 						if (changed) {
 							respond(req, resp, "{}", 200, "application/json");
@@ -277,9 +296,9 @@ public class PlayerApiServlet extends GuiHttpServlet {
 					respondBadRequest(req, resp);
 				}
 				case "/show" -> {
-					if (action.has("id")) {
-						String id = action.get("id").getAsString();
-						String lang = action.has("lang") ? action.get("lang").getAsString() : null;
+					if (requestBody.has("id")) {
+						String id = requestBody.get("id").getAsString();
+						String lang = requestBody.has("lang") ? requestBody.get("lang").getAsString() : null;
 						JsonObject show = getShowPage(renderer, id, lang);
 						if (show != null) {
 							respond(req, resp, show.toString(), 200, "application/json");
@@ -289,8 +308,8 @@ public class PlayerApiServlet extends GuiHttpServlet {
 					respondBadRequest(req, resp);
 				}
 				case "/getMediaInfo" -> {
-					if (action.has("id")) {
-						String id = action.get("id").getAsString();
+					if (requestBody.has("id")) {
+						String id = requestBody.get("id").getAsString();
 						JsonObject mediaInfo = getMediaInfo(renderer, id);
 						if (mediaInfo != null) {
 							respond(req, resp, mediaInfo.toString(), 200, "application/json");
@@ -303,7 +322,6 @@ public class PlayerApiServlet extends GuiHttpServlet {
 					LOGGER.trace("PlayerApiServlet request not available : {}", path);
 					respondNotFound(req, resp);
 				}
-
 			}
 		} catch (IOException | RuntimeException e) {
 			LOGGER.error("Exception in PlayerApiServlet: {}", e.getMessage());
@@ -316,6 +334,11 @@ public class PlayerApiServlet extends GuiHttpServlet {
 	}
 
 	private static synchronized WebGuiRenderer getRenderer(HttpServletRequest req, String uuid) {
+		Account account = AuthService.getPlayerAccountLoggedIn(req);
+		if (account == null) {
+			return null;
+		}
+
 		ConnectedRenderers.RENDERER_LOCK.lock();
 		try {
 			if (ConnectedRenderers.hasWebPlayerRenderer(uuid)) {
@@ -427,7 +450,7 @@ public class PlayerApiServlet extends GuiHttpServlet {
 	}
 
 	private static JsonObject getBrowsePage(WebGuiRenderer renderer, String id, String search, String lang) throws IOException, InterruptedException {
-		LOGGER.debug("Make browse page " + id);
+		LOGGER.trace("Make browse page " + id);
 		JsonObject result = new JsonObject();
 		result.addProperty("goal", "browse");
 		JsonArray jBreadcrumbs = new JsonArray();
