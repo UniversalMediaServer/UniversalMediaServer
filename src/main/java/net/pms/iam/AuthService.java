@@ -123,9 +123,10 @@ public class AuthService {
 
 	public static Account getAccountLoggedIn(HttpServletRequest req) {
 		String authHeader = req.getHeader("Authorization");
-		if (!isEnabled() ||
+		if (
+			!isEnabled() ||
 			(authHeader == null && req.getRemoteAddr().equals(req.getLocalAddr()) && isLocalhostAsAdmin())
-			) {
+		) {
 			return AccountService.getFakeAdminAccount();
 		}
 		if (authHeader == null) {
