@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import net.pms.PMS;
 import net.pms.database.MediaTableCoverArtArchive;
 import net.pms.dlna.DLNAImageProfile;
 import net.pms.dlna.DLNAThumbnailInputStream;
@@ -120,9 +121,17 @@ public class RealFile extends StoreItem implements SystemFileResource {
 		} catch (IOException e) {
 			return false;
 		}
-		if (!attributes.isRegularFile() ||
-			SystemFilesHelper.isFolderThumbnail(file, true, renderer.getUmsConfiguration().getFolderThumbnailNames())) {
+		if (!attributes.isRegularFile()) {
 			return false;
+		}
+		// The attributes already establish that this is a regular file.
+		String fileName = file.getName();
+		if (SystemFilesHelper.isPotentialThumbnail(fileName)) {
+			var configuration = PMS.getConfiguration(renderer);
+			List<String> names = configuration == null ? List.of() : configuration.getFolderThumbnailNames();
+			if (SystemFilesHelper.getFolderThumbnailPriority(fileName, names) >= 0) {
+				return false;
+			}
 		}
 		resolveFormat();
 
