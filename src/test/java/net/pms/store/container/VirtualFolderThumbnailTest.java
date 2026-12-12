@@ -12,11 +12,22 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import net.pms.PMS;
+import net.pms.configuration.UmsConfiguration;
 import net.pms.store.SystemFilesHelper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class VirtualFolderThumbnailTest {
+	@BeforeAll
+	static void configure() throws Exception {
+		// Loading VirtualFolder initializes StoreResource's shared configuration.
+		if (PMS.getConfiguration() == null) {
+			System.setProperty(PMS.PROPERTY_RUNNING_TESTS, "true");
+			PMS.setConfiguration(new UmsConfiguration(false));
+		}
+	}
 
 	@Test
 	void additionalFolderCoversAreOptIn(@TempDir Path directory) throws IOException {

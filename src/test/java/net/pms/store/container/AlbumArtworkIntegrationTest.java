@@ -192,8 +192,11 @@ class AlbumArtworkIntegrationTest {
 			File image = cover(directory, name, Color.RED);
 			assertNull(renderer.getMediaStore().createResourceFromFile(image));
 			assertFalse(new RealFile(renderer, image).isValid());
+			assertFalse(new RealFile(null, image).isValid(), name);
 		}
-		assertNotNull(renderer.getMediaStore().createResourceFromFile(cover(directory, "holiday.jpg", Color.BLUE)));
+		File photo = cover(directory, "holiday.jpg", Color.BLUE);
+		assertNotNull(renderer.getMediaStore().createResourceFromFile(photo));
+		assertTrue(new RealFile(null, photo).isValid());
 	}
 
 	@Test
