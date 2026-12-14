@@ -353,9 +353,9 @@ public class DlnaHelper {
 				} else if (mediaInfo != null && mediaInfo.isMpegTS() && defaultVideoTrack != null) {
 					// In this block, we are streaming the file
 					if (defaultVideoTrack.isH264()) {
-						profileId = getMpegTsH264ProfileId(localizationValue, encodingFormat == null);
+						profileId = getMpegTsH264ProfileId(localizationValue, true);
 					} else if (defaultVideoTrack.isMpeg2()) {
-						profileId = getMpegTsMpeg2ProfileId(localizationValue, mediaInfo, encodingFormat == null);
+						profileId = getMpegTsMpeg2ProfileId(localizationValue, mediaInfo, true);
 					}
 				}
 			} else if (mediaInfo != null && mime.equals(HTTPResource.MPEGTS_TYPEMIME)) {
@@ -418,7 +418,7 @@ public class DlnaHelper {
 
 	private static String getMpegTsMpeg2ProfileId(int index, MediaInfo media, boolean isStreaming) {
 		String orgPN = "MPEG_TS_";
-		if (media != null && media.getDefaultVideoTrack() == null && media.getDefaultVideoTrack().isHDVideo()) {
+		if (media != null && media.getDefaultVideoTrack() != null && media.getDefaultVideoTrack().isHDVideo()) {
 			orgPN += "HD";
 		} else {
 			orgPN += "SD";
