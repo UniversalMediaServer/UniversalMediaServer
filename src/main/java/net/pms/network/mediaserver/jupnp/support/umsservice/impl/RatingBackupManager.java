@@ -25,9 +25,11 @@ import java.util.concurrent.TimeUnit;
 import org.apache.commons.io.FilenameUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.configuration.sharedcontent.SharedContentConfiguration;
 import net.pms.database.MediaDatabase;
+import net.pms.database.MediaDatabaseRecovery;
 import net.pms.database.MediaTableFiles;
 import net.pms.database.MediaTableResourceRatings;
 import net.pms.database.MediaTableResourceRatings.ResourceRating;
@@ -51,6 +53,7 @@ import net.pms.util.RelativeMediaPath.Relative;
 public class RatingBackupManager {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(RatingBackupManager.class.getName());
+	public static final String BACKUP_FILE_NAME = "ratings_backup";
 	private static final long BACKUP_DELAY_MINUTES = 1;
 	private static final int BACKUP_HISTORY_SIZE = 6;
 	private static final Object SCHEDULE_LOCK = new Object();
@@ -77,6 +80,9 @@ public class RatingBackupManager {
 	 * Updates the exported snapshot after a burst of rating changes has finished.
 	 */
 	public static void scheduleBackup() {
+		if (!PMS.getConfiguration().isDatabaseBackupEnabled()) {
+			return;
+		}
 		synchronized (SCHEDULE_LOCK) {
 			if (pendingBackup != null) {
 				pendingBackup.cancel(false);
@@ -113,7 +119,9 @@ public class RatingBackupManager {
 
 	private static void exportAutomatically() {
 		try {
-			backupRatings();
+			if (MediaDatabaseRecovery.canBackUpAutomatically()) {
+				backupRatings();
+			}
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not update the ratings backup automatically", e);
 		}
@@ -261,6 +269,26 @@ public class RatingBackupManager {
 		}
 	}
 
+	/**
+	 * Adds ratings that are missing from the rebuilt database. The caller manages the transaction.
+	 */
+	public static int restoreMissing(Connection connection, Path backup) throws IOException, SQLException {
+		Properties properties = new Properties();
+		try (var input = Files.newInputStream(backup)) {
+			properties.load(input);
+		} catch (IllegalArgumentException e) {
+			throw new IOException("Invalid ratings backup", e);
+		}
+		RestoreCounters counters = new RestoreCounters();
+		try (Writers writers = new Writers(connection, false)) {
+			restoreRatings(connection, properties, counters, writers);
+		}
+		if (counters.writeFailure != null) {
+			throw counters.writeFailure;
+		}
+		return counters.updated;
+	}
+
 	/*
 	 * the statements of a whole restore, prepared once instead of per entry
 	 */
@@ -269,7 +297,11 @@ public class RatingBackupManager {
 		private final MediaTableResourceRatings.RatingWriter ratings;
 
 		private Writers(Connection c) throws SQLException {
-			ratings = new MediaTableResourceRatings.RatingWriter(c);
+			this(c, true);
+		}
+
+		private Writers(Connection c, boolean overwriteExisting) throws SQLException {
+			ratings = new MediaTableResourceRatings.RatingWriter(c, overwriteExisting);
 		}
 
 		@Override
@@ -430,14 +462,18 @@ public class RatingBackupManager {
 	 */
 	private static void applyRating(Connection c, String resourceKey, String objectType, Integer rating, Set<String> restored, RestoreCounters counters, Writers writers) {
 		try {
-			writers.ratings.write(resourceKey, objectType, rating);
+			if (writers.ratings.write(resourceKey, objectType, rating)) {
+				counters.updated++;
+			}
 		} catch (SQLException e) {
 			LOGGER.warn("restoreRating could not write the rating of {} : {}", resourceKey, e.getMessage());
+			if (counters.writeFailure == null) {
+				counters.writeFailure = e;
+			}
 			counters.skipped++;
 			return;
 		}
 		restored.add(resourceKey);
-		counters.updated++;
 	}
 
 	/**
@@ -487,7 +523,7 @@ public class RatingBackupManager {
 		if (!mydir.exists()) {
 			mydir.mkdirs();
 		}
-		String backupFilename = FilenameUtils.concat(dir, "ratings_backup");
+		String backupFilename = FilenameUtils.concat(dir, BACKUP_FILE_NAME);
 		return backupFilename;
 	}
 
@@ -501,6 +537,7 @@ public class RatingBackupManager {
 	 * What a restore did, for the log.
 	 */
 	private static class RestoreCounters {
+		private SQLException writeFailure;
 		private int updated;
 		private int skipped;
 		private int deleted;
