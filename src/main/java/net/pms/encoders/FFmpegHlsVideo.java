@@ -63,8 +63,6 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			LOGGER.error("No Hls configuration to transcode.");
 			return null;
 		}
-		params.setMinBufferSize(params.getMinFileSize());
-		params.setSecondReadMinSize(100000);
 		params.setWaitBeforeStart(0);
 		// Use device-specific conf
 		UmsConfiguration configuration = params.getMediaRenderer().getUmsConfiguration();

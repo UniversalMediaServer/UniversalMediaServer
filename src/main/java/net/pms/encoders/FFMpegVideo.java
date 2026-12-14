@@ -1792,60 +1792,6 @@ public class FFMpegVideo extends Engine {
 		}
 	}
 
-	public static ProcessWrapperImpl runHlsTranscodeProcess(OutputParams params, List<String> cmdList) {
-		// Set up the process
-		// basename of the named pipe:
-		String fifoName = String.format(
-			"ffmpeghlsvideo_%d_%d",
-			Thread.currentThread().getId(),
-			System.currentTimeMillis()
-		);
-
-		// This process wraps the command that creates the named pipe
-		IPipeProcess pipe = PlatformUtils.INSTANCE.getPipeProcess(fifoName);
-		pipe.deleteLater(); // delete the named pipe later; harmless if it isn't created
-		ProcessWrapper mkfifoProcess = pipe.getPipeProcess();
-
-		/**
-		 * It can take a long time for Windows to create a named pipe (and
-		 * mkfifo can be slow if /tmp isn't memory-mapped), so run this in
-		 * the current thread.
-		 */
-		mkfifoProcess.runInSameThread();
-
-		params.getInputPipes()[0] = pipe;
-
-		// Output file
-		cmdList.add(pipe.getInputPipe());
-
-		// Convert the command list to an array
-		String[] cmdArray = new String[cmdList.size()];
-		cmdList.toArray(cmdArray);
-
-		// Now launch FFmpeg
-		ProcessWrapperImpl pw = new ProcessWrapperImpl(cmdArray, params);
-		pw.attachProcess(mkfifoProcess); // Clean up the mkfifo process when the transcode ends
-
-		// Give the mkfifo process a little time
-		try {
-			Thread.sleep(300);
-		} catch (InterruptedException e) {
-			LOGGER.error("Thread interrupted while waiting for named pipe to be created", e);
-			Thread.currentThread().interrupt();
-		}
-
-		// Launch the transcode command...
-		pw.runInNewThread();
-		// ...and wait briefly to allow it to start
-		try {
-			Thread.sleep(200);
-		} catch (InterruptedException e) {
-			LOGGER.error("Thread interrupted while waiting for transcode to start", e);
-			Thread.currentThread().interrupt();
-		}
-		return pw;
-	}
-
 	/**
 	 * A simple arg parser with basic quote comprehension
 	 */
