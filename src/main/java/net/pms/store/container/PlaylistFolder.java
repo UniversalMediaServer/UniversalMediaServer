@@ -207,7 +207,9 @@ public final class PlaylistFolder extends StoreContainer {
 		return false;
 	}
 
-	/** Attempts to return a lowercase file extension from uri (excluding the dot) or null */
+	/**
+	 * Attempts to return a lowercase file extension from uri (excluding the dot) or null.
+	 */
 	private String getExtension() {
 		String extension;
 		if (FileUtil.isUrl(uri)) {
@@ -250,11 +252,13 @@ public final class PlaylistFolder extends StoreContainer {
 	 */
 	@Override
 	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
+		List<String> thumbnailNames = isweb ? List.of() : renderer.getUmsConfiguration().getFolderThumbnailNames();
 		if (!isweb) {
-			DLNAThumbnailInputStream named = readDiskThumbnail(
-				SystemFilesHelper.getNamedThumbnail(
+			DLNAThumbnailInputStream named = SystemFilesHelper.openThumbnail(
+				SystemFilesHelper.getNamedThumbnails(
 					uriAsFile.getParentFile(),
-					FilenameUtils.removeExtension(uriAsFile.getName())
+					FilenameUtils.removeExtension(uriAsFile.getName()),
+					thumbnailNames
 				)
 			);
 			if (named != null) {
@@ -268,25 +272,12 @@ public final class PlaylistFolder extends StoreContainer {
 		}
 
 		if (!isweb) {
-			List<String> thumbnailNames = renderer.getUmsConfiguration().getFolderThumbnailNames();
 			DLNAThumbnailInputStream folderImage = SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(uriAsFile.getParentFile(), thumbnailNames));
 			if (folderImage != null) {
 				return folderImage;
 			}
 		}
 		return super.getThumbnailInputStream();
-	}
-
-	private static DLNAThumbnailInputStream readDiskThumbnail(File diskThumbnail) {
-		if (diskThumbnail == null) {
-			return null;
-		}
-		try {
-			return ThumbnailStore.getThumbnailInputStreamForFile(diskThumbnail);
-		} catch (IOException e) {
-			LOGGER.trace("getThumbnailInputStream", e);
-			return null;
-		}
 	}
 
 	/**

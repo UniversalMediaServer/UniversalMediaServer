@@ -46,6 +46,14 @@ public class AlbumArtUriHandler extends BaseUpdateObjectHandler {
 			throw new ContentDirectoryException(703, "UpdateObject() failed because \"" + newValue +
 				"\" is not an absolute URI.");
 		}
+		if (getObjectResource() instanceof RealFolder folder) {
+			try {
+				folder.writeCoverFile(JavaHttpClient.getArtworkBytes(newValue));
+			} catch (IOException e) {
+				throw new ContentDirectoryException(ErrorCode.ACTION_FAILED, "the cover file could not be written : " + e.getMessage());
+			}
+			return;
+		}
 		String fileName = getObjectResource().getFileName();
 		Long thumbnailId = ThumbnailStore.updateThumbnailByURI(newValue, fileName, ThumbnailSource.USER);
 		DLNAThumbnail thumbnail = thumbnailId != null ? ThumbnailStore.getThumbnail(thumbnailId) : JavaHttpClient.getThumbnail(newValue);
@@ -56,8 +64,6 @@ public class AlbumArtUriHandler extends BaseUpdateObjectHandler {
 		try {
 			if (getObjectResource() instanceof PlaylistFolder playlist) {
 				coverFile = playlist.writeCoverFile(thumbnail);
-			} else if (getObjectResource() instanceof RealFolder folder) {
-				coverFile = folder.writeCoverFile(thumbnail);
 			}
 		} catch (IOException e) {
 			throw new ContentDirectoryException(ErrorCode.ACTION_FAILED, "the cover file could not be written : " + e.getMessage());

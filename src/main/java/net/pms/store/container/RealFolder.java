@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.sql.Connection;
 import net.pms.database.MediaDatabase;
 import net.pms.database.MediaTableAudioMetadata;
-import net.pms.dlna.DLNAThumbnail;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.formats.Format;
 import net.pms.formats.FormatFactory;
@@ -154,10 +153,10 @@ public class RealFolder extends VirtualFolder implements SystemFileResource {
 	}
 
 	/**
-	 * Stores a cover as folder.<EXT> inside this directory.
+	 * Stores the assigned artwork next to the folder's media files.
 	 */
-	public File writeCoverFile(DLNAThumbnail thumbnail) throws IOException {
-		return SystemFilesHelper.storeThumbnail(directory, "folder", thumbnail);
+	public File writeCoverFile(byte[] artwork) throws IOException {
+		return SystemFilesHelper.storeFolderThumbnail(directory, artwork, renderer.getUmsConfiguration().getFolderThumbnailNames());
 	}
 
 	@Override

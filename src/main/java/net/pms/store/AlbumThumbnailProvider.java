@@ -20,8 +20,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.media.MediaInfo;
@@ -73,11 +75,14 @@ public final class AlbumThumbnailProvider {
 			}
 		}
 		List<File> sidecars = new ArrayList<>();
+		Map<File, List<File>> directoryEntries = new HashMap<>();
 		String alternate = renderer.getUmsConfiguration().getAlternateThumbFolder();
+		File alternateFolder = alternate == null || alternate.isBlank() ? null : new File(alternate).getAbsoluteFile();
 		for (File file : files) {
-			sidecars.addAll(SystemFilesHelper.getPotentialFileThumbnails(file, true));
-			if (alternate != null && !alternate.isBlank()) {
-				sidecars.addAll(SystemFilesHelper.getPotentialFileThumbnails(new File(alternate, file.getName()), true));
+			File folder = file.getAbsoluteFile().getParentFile();
+			sidecars.addAll(SystemFilesHelper.getExistingFileThumbnails(file, directoryEntries.computeIfAbsent(folder, SystemFilesHelper::listFiles)));
+			if (alternateFolder != null && !alternateFolder.equals(folder)) {
+				sidecars.addAll(SystemFilesHelper.getExistingFileThumbnails(file, directoryEntries.computeIfAbsent(alternateFolder, SystemFilesHelper::listFiles)));
 			}
 		}
 		DLNAThumbnailInputStream sidecar = SystemFilesHelper.openThumbnail(sidecars);
@@ -87,7 +92,7 @@ public final class AlbumThumbnailProvider {
 		List<String> names = renderer.getUmsConfiguration().getFolderThumbnailNames();
 		List<File> candidates = new ArrayList<>();
 		for (File folder : folders) {
-			candidates.addAll(SystemFilesHelper.getFolderThumbnails(folder, names));
+			candidates.addAll(directoryEntries.get(folder));
 		}
 		return SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(candidates, names));
 	}

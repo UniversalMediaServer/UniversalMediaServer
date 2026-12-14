@@ -129,7 +129,7 @@ public class RealFile extends StoreItem implements SystemFileResource {
 		if (SystemFilesHelper.isPotentialThumbnail(fileName)) {
 			var configuration = PMS.getConfiguration(renderer);
 			List<String> names = configuration == null ? List.of() : configuration.getFolderThumbnailNames();
-			if (SystemFilesHelper.getFolderThumbnailPriority(fileName, names) >= 0) {
+			if (SystemFilesHelper.isFolderArtworkFile(file, names)) {
 				return false;
 			}
 		}

@@ -24,14 +24,17 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.dlna.DLNAThumbnail;
 import net.pms.formats.FormatFactory;
 import net.pms.media.MediaInfo;
 import net.pms.media.audio.MediaAudio;
+import net.pms.network.mediaserver.jupnp.support.contentdirectory.updateobject.AlbumArtUriHandler;
 import net.pms.renderers.Renderer;
 import net.pms.store.AlbumThumbnailProvider;
 import net.pms.store.DbIdMediaType;
@@ -161,6 +164,26 @@ class AlbumArtworkIntegrationTest {
 		assertColor(Color.BLUE, track.getThumbnailInputStream());
 		cover(directory, "01.png", Color.GREEN);
 		assertColor(Color.GREEN, track.getThumbnailInputStream());
+	}
+
+	@Test
+	void albumSidecarsUseTheTracksOwnDirectoryAndTheAlternateDirectory() throws Exception {
+		Path discOne = Files.createDirectory(directory.resolve("disc1"));
+		Path discTwo = Files.createDirectory(directory.resolve("disc2"));
+		Path alternate = Files.createDirectory(directory.resolve("alternate"));
+		configuration.setAlternateThumbFolder(alternate.toString());
+		cover(discOne, "cover.jpg", Color.RED);
+		RealFile first = track(discOne, "01.flac");
+		RealFile second = track(discTwo, "02.flac");
+		RealFile third = track(discTwo, "03.flac");
+		List<File> tracks = List.of(first.getFile(), second.getFile(), third.getFile());
+
+		cover(discOne, "02.png", Color.RED);
+		cover(alternate, "02.FLAC.COVER.PNG", Color.BLUE);
+		assertColor(Color.BLUE, AlbumThumbnailProvider.getThumbnail(tracks, renderer));
+
+		cover(discTwo, "02.PNG", Color.GREEN);
+		assertColor(Color.GREEN, AlbumThumbnailProvider.getThumbnail(tracks, renderer));
 	}
 
 	@Test
@@ -387,7 +410,7 @@ class AlbumArtworkIntegrationTest {
 		cover(directory, "cover.jpg", Color.BLUE);
 		PlaylistFolder folder = new PlaylistFolder(renderer, playlist);
 		assertColor(Color.BLUE, folder.getThumbnailInputStream());
-		cover(directory, "MIX.PNG", Color.GREEN);
+		cover(directory, "Mix.PNG", Color.GREEN);
 		assertColor(Color.GREEN, folder.getThumbnailInputStream());
 	}
 
@@ -524,11 +547,124 @@ class AlbumArtworkIntegrationTest {
 	}
 
 	@Test
-	void writingNewCoverRemovesOldCaseAndExtensionVariants() throws Exception {
-		File old = cover(directory, "FOLDER.JPG", Color.RED);
-		File written = new RealFolder(renderer, directory.toFile()).writeCoverFile(DLNAThumbnail.toThumbnail(imageBytes(Color.BLUE)));
-		assertNotNull(written);
-		assertFalse(old.exists());
+	void reservedFolderCoverIsAPlaylistFallback() throws Exception {
+		cover(directory, "cover.jpg", Color.RED);
+		File file = Files.writeString(directory.resolve("cover.m3u8"), "#EXTM3U\n").toFile();
+		PlaylistFolder playlist = new PlaylistFolder(renderer, file);
+		assertColor(Color.RED, playlist.getThumbnailInputStream());
+
+		MediaInfo media = new MediaInfo();
+		media.setThumbnailSource(ThumbnailSource.USER);
+		media.setThumbnailId(ThumbnailStore.getTempId(DLNAThumbnail.toThumbnail(imageBytes(Color.BLUE))));
+		MediaInfoStore.storeMediaInfo(playlist.getFileName(), media);
+		assertColor(Color.BLUE, playlist.getThumbnailInputStream());
+	}
+
+	@Test
+	void updatingPlaylistArtworkKeepsCoverOfDistinctCasePlaylist() throws Exception {
+		File first = Files.writeString(directory.resolve("Mix.m3u8"), "#EXTM3U\n").toFile();
+		File second = Files.writeString(directory.resolve("mix.pls"), "[playlist]\n").toFile();
+		File firstCover = cover(directory, "Mix.GIF", Color.GREEN);
+		File secondCover = cover(directory, "mix.jpg", Color.RED);
+		PlaylistFolder firstPlaylist = new PlaylistFolder(renderer, first);
+		PlaylistFolder secondPlaylist = new PlaylistFolder(renderer, second);
+
+		assertNotNull(firstPlaylist.writeCoverFile(DLNAThumbnail.toThumbnail(imageBytes(Color.BLUE))));
+		assertFalse(firstCover.exists());
+		assertTrue(secondCover.isFile());
+		assertColor(Color.BLUE, firstPlaylist.getThumbnailInputStream());
+		assertColor(Color.RED, secondPlaylist.getThumbnailInputStream());
+	}
+
+	@Test
+	void playlistWriterDoesNotOverwriteADifferentBasenameThatAliasesItsDestination() throws Exception {
+		File first = Files.writeString(directory.resolve("Mix.m3u8"), "#EXTM3U\n").toFile();
+		File second = Files.writeString(directory.resolve("mix.pls"), "[playlist]\n").toFile();
+		File secondCover = cover(directory, "mix.png", Color.RED);
+		PlaylistFolder firstPlaylist = new PlaylistFolder(renderer, first);
+		PlaylistFolder secondPlaylist = new PlaylistFolder(renderer, second);
+		boolean aliases = Files.exists(directory.resolve("Mix.png"));
+
+		File written = firstPlaylist.writeCoverFile(DLNAThumbnail.toThumbnail(imageBytes(Color.BLUE)));
+		if (aliases) {
+			assertNull(written);
+		} else {
+			assertNotNull(written);
+			assertColor(Color.BLUE, firstPlaylist.getThumbnailInputStream());
+		}
+		assertColor(Color.RED, Files.newInputStream(secondCover.toPath()));
+		assertColor(Color.RED, secondPlaylist.getThumbnailInputStream());
+	}
+
+	@Test
+	void writingFolderArtworkKeepsUploadedFormatAndRemovesTheOldExtension() throws Exception {
+		configuration.getConfiguration().setProperty("folder_thumbnail_names", "cover.jpg");
+		File preferredCover = cover(directory, "Cover.JPG", Color.RED);
+		File fallback = cover(directory, "folder.png", Color.GREEN);
+		RealFolder folder = new RealFolder(renderer, directory.toFile());
+		assertColor(Color.RED, folder.getThumbnailInputStream());
+		byte[] upload = imageBytes(Color.BLUE);
+		File written = folder.writeCoverFile(upload);
+
+		assertEquals(directory.resolve("Cover.png").toFile(), written);
+		assertArrayEquals(upload, Files.readAllBytes(written.toPath()));
+		assertFalse(preferredCover.exists());
 		assertColor(Color.BLUE, new RealFolder(renderer, directory.toFile()).getThumbnailInputStream());
+		assertColor(Color.GREEN, Files.newInputStream(fallback.toPath()));
+		assertFalse(new RealFile(renderer, written).isValid());
+		VirtualFolder virtual = new VirtualFolder(renderer);
+		virtual.addFile(directory.toFile());
+		assertColor(Color.BLUE, virtual.getThumbnailInputStream());
+		assertColor(Color.BLUE, AlbumThumbnailProvider.getThumbnail(List.of(track(directory, "01.flac").getFile()), renderer));
+	}
+
+	@Test
+	void folderArtworkUploadStoresWebpBytesThroughUpdateObject() throws Exception {
+		File old = cover(directory, "folder.jpg", Color.RED);
+		String webp = "UklGRiIAAABXRUJQVlA4TBUAAAAvD8ADEA8w/xHzH4wRiOh/EAAAAAAA";
+		var document = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder().newDocument();
+		var tags = document.createElement("tags");
+		var artworkUri = document.createElement("albumArtURI");
+		artworkUri.setTextContent("data:image/webp;base64," + webp);
+		tags.appendChild(artworkUri);
+		RealFolder folder = new RealFolder(renderer, directory.toFile());
+
+		new AlbumArtUriHandler(folder, null, tags.getChildNodes()).handle();
+
+		assertArrayEquals(Base64.getDecoder().decode(webp), Files.readAllBytes(directory.resolve("folder.webp")));
+		assertFalse(old.exists());
+		assertFalse(Files.exists(directory.resolve(".ums-folder-cover")));
+	}
+
+	@Test
+	void writingFolderArtworkPreservesBothFilesWhenTheNewNameIsAlreadyTaken() throws Exception {
+		File old = cover(directory, "folder.jpg", Color.RED);
+		File occupied = cover(directory, "folder.png", Color.GREEN);
+		RealFolder folder = new RealFolder(renderer, directory.toFile());
+		assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> folder.writeCoverFile(imageBytes(Color.BLUE)));
+		assertColor(Color.RED, Files.newInputStream(old.toPath()));
+		assertColor(Color.GREEN, Files.newInputStream(occupied.toPath()));
+	}
+
+	@Test
+	void writingFolderArtworkCreatesAConventionalFileWhenNoCoverExists() throws Exception {
+		RealFolder folder = new RealFolder(renderer, directory.toFile());
+		File written = folder.writeCoverFile(imageBytes(Color.GREEN));
+		assertEquals(directory.resolve("folder.png").toFile(), written);
+		assertColor(Color.GREEN, folder.getThumbnailInputStream());
+	}
+
+	@Test
+	void writingFolderArtworkReplacesTheDisplayedFallbackAfterAnInvalidFile() throws Exception {
+		Path corrupt = Files.writeString(directory.resolve("folder.jpg"), "invalid image");
+		File fallback = cover(directory, "cover.jpg", Color.RED);
+		RealFolder folder = new RealFolder(renderer, directory.toFile());
+		assertColor(Color.RED, folder.getThumbnailInputStream());
+
+		File written = folder.writeCoverFile(imageBytes(Color.GRAY));
+		assertEquals(directory.resolve("cover.png").toFile(), written);
+		assertFalse(fallback.exists());
+		assertColor(Color.GRAY, folder.getThumbnailInputStream());
+		assertEquals("invalid image", Files.readString(corrupt));
 	}
 }
