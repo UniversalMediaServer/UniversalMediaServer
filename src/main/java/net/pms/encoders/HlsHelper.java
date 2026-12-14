@@ -169,7 +169,6 @@ public class HlsHelper {
 			MediaAudio mediaAudioDefault = null;
 			if (!mediaInfo.getAudioTracks().isEmpty()) {
 				//try to find the preferred language
-				mediaAudioDefault = null;
 				StringTokenizer st = new StringTokenizer(CONFIGURATION.getAudioLanguages(), ",");
 				while (st.hasMoreTokens() && mediaAudioDefault == null) {
 					String lang = st.nextToken().trim();
