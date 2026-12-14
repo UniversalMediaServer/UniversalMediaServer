@@ -227,9 +227,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 	}
 
 	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, InputStream inputStream, long cLoverride, boolean writeStream, StartStopListener startStopListener) throws IOException {
+		sendResponse(req, resp, renderer, code, inputStream, cLoverride, writeStream, startStopListener, false);
+	}
+
+	private static void sendResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, int code, InputStream inputStream, long cLoverride, boolean writeStream, StartStopListener startStopListener, boolean noTimeout) throws IOException {
 		// There is an input stream to send as a response.
 		resp.setHeader("Server", MediaServer.getServerName());
 		AsyncContext async = req.startAsync();
+		if (noTimeout) {
+			// Full-track HLS subtitle extraction uses the cache's encoder progress timeout.
+			async.setTimeout(0);
+		}
 		if (inputStream == null) {
 			// No input stream. Seems we are merely serving up headers.
 			resp.setContentLength(0);
@@ -333,7 +341,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						} else if (filename.endsWith(".vtt")) {
 							resp.setContentType(HTTPResource.WEBVTT_TYPEMIME);
 							LOGGER.trace("Sending inputstream for " + filename);
-							sendResponse(req, resp, renderer, 200, inputStream, StoreResource.TRANS_SIZE, true, null);
+							sendResponse(req, resp, renderer, 200, inputStream, StoreResource.TRANS_SIZE, true, null, true);
 						}
 					} else {
 						LOGGER.error("No inputstream for " + filename);
