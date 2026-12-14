@@ -31,15 +31,16 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import org.apache.commons.io.FilenameUtils;
@@ -107,21 +108,27 @@ public final class PlaylistFolder extends StoreContainer {
 	// How long it waits when there is still nothing to show at all.
 	private static final long WEB_ENTRY_EMPTY_BUDGET_SECONDS = 15;
 
-	// Set once the browse has been answered, so entries that resolve later make renderers refresh.
-	private final AtomicBoolean webEntriesResponded = new AtomicBoolean(false);
-
 	// Counts the passes of resolveOnce(). An entry that arrives from an older pass belongs to a children list that no longer exists
 	private final AtomicLong resolveGeneration = new AtomicLong();
 
-	private static final ExecutorService WEB_ENTRY_EXECUTOR =
-		Executors.newFixedThreadPool(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())), r -> {
-			Thread thread = new Thread(r, "web-playlist-entry");
+	// A nested playlist must not wait for entries that need the pool it is running on.
+	private static final ThreadLocal<Boolean> IN_WEB_ENTRY_POOL = ThreadLocal.withInitial(() -> false);
+
+	private static final ExecutorService WEB_ENTRY_EXECUTOR = createWebEntryExecutor("web-playlist-entry");
+
+	// A callback waiting for a playlist monitor must leave a worker free to probe that playlist's entries.
+	private static final ExecutorService WEB_ENTRY_PUBLISHER = createWebEntryExecutor("web-playlist-publish");
+
+	private static ExecutorService createWebEntryExecutor(String threadName) {
+		return Executors.newFixedThreadPool(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())), r -> {
+			Thread thread = new Thread(() -> {
+				IN_WEB_ENTRY_POOL.set(true);
+				r.run();
+			}, threadName);
 			thread.setDaemon(true);
 			return thread;
 		});
-
-	// A nested playlist must not wait for entries that need the pool it is running on.
-	private static final ThreadLocal<Boolean> IN_WEB_ENTRY_POOL = ThreadLocal.withInitial(() -> false);
+	}
 
 	// Reads the files of a playlist ahead of the sequential handling below.
 	private static final ExecutorService ENTRY_PREFETCH_EXECUTOR =
@@ -325,7 +332,8 @@ public final class PlaylistFolder extends StoreContainer {
 	}
 
 	@Override
-	public void resolve() {
+	public synchronized void resolve() {
+		resolveGeneration.incrementAndGet();
 		getChildren().clear();
 		File playlistFile = getPlaylistfile();
 		if (playlistFile != null) {
@@ -389,8 +397,7 @@ public final class PlaylistFolder extends StoreContainer {
 		List<Entry> entries = getPlaylistEntries();
 		applyPlaylistRatingDirective();
 		prefetchLocalEntries(entries);
-		webEntriesResponded.set(false);
-		final long generation = resolveGeneration.incrementAndGet();
+		long generation = resolveGeneration.get();
 		List<CompletableFuture<ResolvedWebEntry>> webEntryFutures = new ArrayList<>();
 		for (Entry entry : entries) {
 			if (entry == null) {
@@ -440,43 +447,70 @@ public final class PlaylistFolder extends StoreContainer {
 					MediaTableContainerFiles.addContainerEntry(containerId, entryId);
 				} else {
 					LOGGER.debug("Web playlist entry queued for async resolve: {}", u);
-					webEntryFutures.add(CompletableFuture.supplyAsync(() -> resolveWebEntry(entry), WEB_ENTRY_EXECUTOR)
-						.whenComplete((resolved, failure) -> addResolvedWebEntry(containerId, generation, resolved, failure)));
+					webEntryFutures.add(CompletableFuture.supplyAsync(() -> resolveWebEntry(entry), WEB_ENTRY_EXECUTOR));
 				}
 			}
 		}
 
-		awaitWebEntries(webEntryFutures);
-		// Everything still in flight announces itself through the update id from here on.
-		webEntriesResponded.set(true);
+		resolveWebEntries(containerId, generation, webEntryFutures);
 
-		if (renderer.getUmsConfiguration().getSortMethod(getPlaylistfile()) == StoreResourceSorter.SORT_RANDOM) {
-			Collections.shuffle(getChildren());
-		}
+		try {
+			if (renderer.getUmsConfiguration().getSortMethod(getPlaylistfile()) == StoreResourceSorter.SORT_RANDOM) {
+				Collections.shuffle(getChildren());
+			}
 
-		for (StoreResource r : new ArrayList<>(getChildren())) {
-			r.syncResolve();
+			for (StoreResource r : new ArrayList<>(getChildren())) {
+				r.syncResolve();
+			}
+		} finally {
+			// Late callbacks can take the playlist monitor, so queue them only after resolving the ready children.
+			for (CompletableFuture<ResolvedWebEntry> future : webEntryFutures) {
+				future.whenCompleteAsync((resolved, failure) -> addResolvedWebEntry(containerId, generation, resolved, failure, true),
+					WEB_ENTRY_PUBLISHER);
+			}
 		}
 	}
 
 	/**
 	 * Gives the entries of a web playlist a short moment to arrive, so the first answer is not empty.
 	 */
-	private void awaitWebEntries(List<CompletableFuture<ResolvedWebEntry>> webEntryFutures) {
+	private void resolveWebEntries(Long containerId, long generation, List<CompletableFuture<ResolvedWebEntry>> webEntryFutures) {
 		if (webEntryFutures.isEmpty()) {
 			return;
 		}
 		if (Boolean.TRUE.equals(IN_WEB_ENTRY_POOL.get())) {
 			LOGGER.debug("Not waiting for {} web playlist entries, this is already a resolving thread", webEntryFutures.size());
-			return;
+			addReadyWebEntries(containerId, generation, webEntryFutures);
+		} else {
+			// The caller may hold the playlist monitor. Await probing only, then add ready results on this thread.
+			CompletableFuture<Void> all = CompletableFuture.allOf(webEntryFutures.toArray(new CompletableFuture[0]));
+			boolean finished = awaitWebEntries(all, WEB_ENTRY_BUDGET_SECONDS);
+			addReadyWebEntries(containerId, generation, webEntryFutures);
+			if (!finished && !webEntryFutures.isEmpty() && getChildren().isEmpty()) {
+				LOGGER.debug("{} web playlist entries are not resolved within {} s and there is nothing to show, waiting up to {} s",
+					webEntryFutures.size(), WEB_ENTRY_BUDGET_SECONDS, WEB_ENTRY_EMPTY_BUDGET_SECONDS);
+				awaitWebEntries(all, WEB_ENTRY_EMPTY_BUDGET_SECONDS - WEB_ENTRY_BUDGET_SECONDS);
+				addReadyWebEntries(containerId, generation, webEntryFutures);
+			}
 		}
-		CompletableFuture<Void> all = CompletableFuture.allOf(webEntryFutures.toArray(new CompletableFuture[0]));
-		if (awaitWebEntries(all, WEB_ENTRY_BUDGET_SECONDS) || !getChildren().isEmpty()) {
-			return;
+	}
+
+	private void addReadyWebEntries(Long containerId, long generation, List<CompletableFuture<ResolvedWebEntry>> pending) {
+		Iterator<CompletableFuture<ResolvedWebEntry>> iterator = pending.iterator();
+		while (iterator.hasNext()) {
+			CompletableFuture<ResolvedWebEntry> future = iterator.next();
+			if (future.isDone()) {
+				ResolvedWebEntry resolved = null;
+				Throwable failure = null;
+				try {
+					resolved = future.join();
+				} catch (CompletionException | CancellationException e) {
+					failure = e;
+				}
+				addResolvedWebEntry(containerId, generation, resolved, failure, false);
+				iterator.remove();
+			}
 		}
-		LOGGER.debug("{} web playlist entries are not resolved within {} s and there is nothing to show, waiting up to {} s",
-			webEntryFutures.size(), WEB_ENTRY_BUDGET_SECONDS, WEB_ENTRY_EMPTY_BUDGET_SECONDS);
-		awaitWebEntries(all, WEB_ENTRY_EMPTY_BUDGET_SECONDS - WEB_ENTRY_BUDGET_SECONDS);
 	}
 
 	/**
@@ -498,7 +532,7 @@ public final class PlaylistFolder extends StoreContainer {
 	/**
 	 * Adds a resolved web entry and stores it. A late entry bumps the update id of this folder, so renderers ask again and see it.
 	 */
-	private void addResolvedWebEntry(Long containerId, long generation, ResolvedWebEntry resolved, Throwable failure) {
+	private void addResolvedWebEntry(Long containerId, long generation, ResolvedWebEntry resolved, Throwable failure, boolean late) {
 		if (failure != null) {
 			Throwable cause = (failure instanceof CompletionException && failure.getCause() != null) ? failure.getCause() : failure;
 			if (cause instanceof WebEntryResolveException re && re.entry != null) {
@@ -512,28 +546,33 @@ public final class PlaylistFolder extends StoreContainer {
 			return;
 		}
 
-		if (generation != resolveGeneration.get()) {
-			LOGGER.debug("Dropping web playlist entry {} from an outdated resolve pass", resolved.url());
-			return;
-		}
-		if (hasChildWithSystemName(resolved.resource().getSystemName())) {
-			LOGGER.debug("Web playlist entry {} is already listed", resolved.url());
-			return;
-		}
 		try {
-			LOGGER.debug("Web playlist entry async resolved: {} type {}", resolved.url(), resolved.type());
-			addChild(resolved.resource());
-			resolved.resource().syncResolve();
-			Long entryId;
-			if (resolved.resource() instanceof StoreContainer storeContainer) {
-				entryId = MediaTableFiles.getOrInsertFileId(resolved.url(), storeContainer.getLastModified(), resolved.type());
-			} else {
-				entryId = MediaTableFiles.getOrInsertFileId(resolved.url(), 0L, resolved.type());
+			synchronized (this) {
+				if (generation != resolveGeneration.get()) {
+					LOGGER.debug("Dropping web playlist entry {} from an outdated resolve pass", resolved.url());
+					return;
+				}
+				if (hasChildWithSystemName(resolved.resource().getSystemName())) {
+					LOGGER.debug("Web playlist entry {} is already listed", resolved.url());
+					return;
+				}
+				LOGGER.debug("Web playlist entry async resolved: {} type {}", resolved.url(), resolved.type());
+				addChild(resolved.resource());
 			}
-			MediaTableContainerFiles.addContainerEntry(containerId, entryId);
-			if (webEntriesResponded.get()) {
-				// The browse is already answered, so the renderer only learns about this entry through the update id.
-				MediaStoreIds.incrementUpdateId(getLongId());
+			if (late) {
+				resolved.resource().syncResolve();
+			}
+			synchronized (this) {
+				if (generation != resolveGeneration.get()) {
+					return;
+				}
+				long lastModified = resolved.resource() instanceof StoreContainer storeContainer ? storeContainer.getLastModified() : 0L;
+				Long entryId = MediaTableFiles.getOrInsertFileId(resolved.url(), lastModified, resolved.type());
+				MediaTableContainerFiles.addContainerEntry(containerId, entryId);
+				if (late) {
+					// The browse is already answered, so the renderer only learns about this entry through the update id.
+					MediaStoreIds.incrementUpdateId(getLongId());
+				}
 			}
 		} catch (Exception e) {
 			LOGGER.debug("Could not add the resolved web playlist entry {}: {}", resolved.url(), e.getMessage());
@@ -542,7 +581,6 @@ public final class PlaylistFolder extends StoreContainer {
 	}
 
 	private ResolvedWebEntry resolveWebEntry(Entry entry) {
-		IN_WEB_ENTRY_POOL.set(true);
 		String u = FileUtil.urlJoin(uri, entry.fileName());
 		WebStreamProbe probe = WebStreamParser.probe(u, defaultContent);
 		int type = probe.type();
