@@ -692,7 +692,7 @@ public class JUPnPDeviceHelper {
 						}
 						if (isNotGetPositionInfoRequest) { // Don't show the error in GetPositionInfo
 							LOGGER.error("Failed to send action \"{}\" to {}: {}", action, dev.getDetails().getFriendlyName(), defaultMsg);
-							if (LOGGER.isTraceEnabled() && invocation != null && invocation.getFailure() != null) {
+							if (LOGGER.isTraceEnabled()) {
 								LOGGER.trace("", invocation.getFailure());
 							}
 
