@@ -43,6 +43,7 @@ import org.apache.commons.configuration2.ex.ConfigurationException;
 import org.apache.commons.lang3.StringUtils;
 import org.jupnp.controlpoint.ActionCallback;
 import org.jupnp.model.action.ActionArgumentValue;
+import org.jupnp.model.action.ActionException;
 import org.jupnp.model.action.ActionInvocation;
 import org.jupnp.model.message.UpnpResponse;
 import org.jupnp.model.message.header.DeviceTypeHeader;
@@ -56,6 +57,7 @@ import org.jupnp.model.meta.RemoteDevice;
 import org.jupnp.model.meta.RemoteService;
 import org.jupnp.model.meta.Service;
 import org.jupnp.model.types.DeviceType;
+import org.jupnp.model.types.ErrorCode;
 import org.jupnp.model.types.ServiceId;
 import org.jupnp.model.types.UDADeviceType;
 import org.jupnp.model.types.UDN;
@@ -681,6 +683,9 @@ public class JUPnPDeviceHelper {
 
 					@Override
 					public void failure(ActionInvocation invocation, UpnpResponse operation, String defaultMsg) {
+						if (invocation.getFailure() == null) {
+							invocation.setFailure(new ActionException(ErrorCode.ACTION_FAILED, defaultMsg));
+						}
 						if (isNotGetPositionInfoRequest) { // Don't show the error in GetPositionInfo
 							LOGGER.error("Failed to send action \"{}\" to {}: {}", action, dev.getDetails().getFriendlyName(), defaultMsg);
 							if (LOGGER.isTraceEnabled() && invocation != null && invocation.getFailure() != null) {
@@ -822,9 +827,14 @@ public class JUPnPDeviceHelper {
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
-	public static void setAVTransportURI(Device dev, String uri, String metaData) {
-		send(dev, AV_TRANSPORT_SERVICE, "SetAVTransportURI", "CurrentURI", uri,
-			"CurrentURIMetaData", metaData != null ? unEncodeXML(metaData) : null);
+	public static boolean setAVTransportURI(Device dev, String uri, String metaData) {
+		if (dev == null) {
+			return false;
+		}
+		// Metadata is a complete DIDL-Lite document. The SOAP layer escapes it.
+		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "SetAVTransportURI", "CurrentURI", uri,
+			"CurrentURIMetaData", metaData);
+		return invocation != null && invocation.getFailure() == null;
 	}
 
 	/**
@@ -967,19 +977,6 @@ public class JUPnPDeviceHelper {
 		} catch (IOException | SAXException e) {
 			LOGGER.debug("Error parsing xml: " + e);
 		}
-	}
-
-	/**
-	 * Removes xml character representations.
-	 *
-	 * @param s String to be cleaned
-	 * @return Encoded String
-	 */
-	private static String unEncodeXML(String s) {
-		// Note: ampersand substitution must be first in order to undo double
-		// transformations
-		// TODO: support ' and " if/when required, see encodeXML() above
-		return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">");
 	}
 
 }
