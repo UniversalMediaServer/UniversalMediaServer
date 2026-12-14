@@ -54,7 +54,6 @@ import org.jupnp.model.meta.Icon;
 import org.jupnp.model.meta.ManufacturerDetails;
 import org.jupnp.model.meta.ModelDetails;
 import org.jupnp.model.meta.RemoteDevice;
-import org.jupnp.model.meta.RemoteService;
 import org.jupnp.model.meta.Service;
 import org.jupnp.model.types.DeviceType;
 import org.jupnp.model.types.ErrorCode;
@@ -142,10 +141,10 @@ public class JUPnPDeviceHelper {
 			}
 			// This may be unnecessary, but we might as well be thorough
 			if (device.hasEmbeddedDevices()) {
-				for (Device<?, RemoteDevice, ?> embedded : device.getEmbeddedDevices()) {
+				for (RemoteDevice embedded : device.getEmbeddedDevices()) {
 					if (isBlocked(getUUID(embedded)) || !addRenderer(embedded)) {
 						LOGGER.trace("Ignoring embedded device: {} {}", embedded.getType(), embedded.toString());
-						addIgnoredDeviceToList((RemoteDevice) embedded);
+						addIgnoredDeviceToList(embedded);
 					}
 				}
 			}
@@ -201,7 +200,7 @@ public class JUPnPDeviceHelper {
 	}
 
 	public static boolean isNonRenderer(InetAddress socket) {
-		Device d = getRendererDevice(socket);
+		Device<?, ?, ?> d = getRendererDevice(socket);
 		if (d != null && !isMediaRenderer(d)) {
 			LOGGER.debug("Device at {} is {}: {}", socket, d.getType(), d.toString());
 			return true;
@@ -209,24 +208,24 @@ public class JUPnPDeviceHelper {
 		return false;
 	}
 
-	public static ActionArgumentValue[] getPositionInfo(Renderer renderer) {
-		Device dev = JUPnPDeviceHelper.getDevice(renderer.getUUID());
+	public static ActionArgumentValue<?>[] getPositionInfo(Renderer renderer) {
+		Device<?, ?, ?> dev = JUPnPDeviceHelper.getDevice(renderer.getUUID());
 		if (dev == null) {
 			return null;
 		}
-		ActionInvocation invocation = send(dev, renderer, AV_TRANSPORT_SERVICE, "GetPositionInfo");
+		ActionInvocation<?> invocation = send(dev, renderer, AV_TRANSPORT_SERVICE, "GetPositionInfo");
 		return invocation == null ? null : invocation.getOutput();
 	}
 
 	public static InetAddress getInetAddress(String uuid) {
-		Device device = JUPnPDeviceHelper.getDevice(uuid);
+		Device<?, ?, ?> device = JUPnPDeviceHelper.getDevice(uuid);
 		if (device != null) {
 			return JUPnPDeviceHelper.getInetAddress(device);
 		}
 		return null;
 	}
 
-	private static InetAddress getInetAddress(Device device) {
+	private static InetAddress getInetAddress(Device<?, ?, ?> device) {
 		URL url = getURL(device);
 		if (url != null && url.getHost() != null) {
 			return DnsResolver.resolveByName(url.getHost());
@@ -235,11 +234,11 @@ public class JUPnPDeviceHelper {
 	}
 
 	private static boolean addRenderer(String uuid) {
-		Device device = JUPnPDeviceHelper.getDevice(uuid);
+		Device<?, ?, ?> device = JUPnPDeviceHelper.getDevice(uuid);
 		return (device != null && addRenderer(device));
 	}
 
-	private static synchronized boolean addRenderer(Device<?, RemoteDevice, ?> device) {
+	private static synchronized boolean addRenderer(Device<?, ?, ?> device) {
 		if (device != null && isMediaRenderer(device)) {
 			String uuid = getUUID(device);
 			if (uuid != null) {
@@ -258,7 +257,7 @@ public class JUPnPDeviceHelper {
 		return false;
 	}
 
-	private static Renderer rendererFound(Device device, String uuid) {
+	private static Renderer rendererFound(Device<?, ?, ?> device, String uuid) {
 		// Create or retrieve an instance
 		try {
 			InetAddress socket = JUPnPDeviceHelper.getInetAddress(device);
@@ -345,10 +344,10 @@ public class JUPnPDeviceHelper {
 		return false;
 	}
 
-	private static void subscribeAll(Device d, Renderer renderer) {
+	private static void subscribeAll(Device<?, ?, ?> d, Renderer renderer) {
 		String name = getFriendlyName(d);
 		int ctrl = 0;
-		for (Service s : d.getServices()) {
+		for (Service<?, ?> s : d.getServices()) {
 			String sid = s.getServiceId().getId();
 			LOGGER.debug("Subscribing to " + sid + " service on " + name);
 			if (sid.contains(AV_TRANSPORT_SERVICE)) {
@@ -362,9 +361,9 @@ public class JUPnPDeviceHelper {
 		renderer.setControls(ctrl);
 	}
 
-	private static int getDeviceControls(Device d) {
+	private static int getDeviceControls(Device<?, ?, ?> d) {
 		int ctrl = 0;
-		for (Service s : d.getServices()) {
+		for (Service<?, ?> s : d.getServices()) {
 			String sid = s.getServiceId().getId();
 			if (sid.contains(AV_TRANSPORT_SERVICE)) {
 				ctrl |= AVT;
@@ -375,7 +374,7 @@ public class JUPnPDeviceHelper {
 		return ctrl;
 	}
 
-	private static void rendererUpdated(Device d) {
+	private static void rendererUpdated(Device<?, ?, ?> d) {
 		String uuid = getUUID(d);
 		if (ConnectedRenderers.hasUuidRenderer(uuid)) {
 			Renderer renderer = ConnectedRenderers.getUuidRenderer(uuid);
@@ -393,10 +392,10 @@ public class JUPnPDeviceHelper {
 	 * @param socket address of the checked remote device.
 	 * @return Device
 	 */
-	private static Device getRendererDevice(InetAddress socket) {
+	private static Device<?, ?, ?> getRendererDevice(InetAddress socket) {
 		if (MediaServer.upnpService != null) {
 			for (DeviceType r : MEDIA_RENDERER_TYPES) {
-				Device device = getDevice(socket, MediaServer.upnpService.getRegistry().getDevices(r));
+				Device<?, ?, ?> device = getDevice(socket, MediaServer.upnpService.getRegistry().getDevices(r));
 				if (device != null) {
 					return device;
 				}
@@ -411,7 +410,7 @@ public class JUPnPDeviceHelper {
 	 * @param uuid the UUID of the device to be checked.
 	 * @return the device registered in the UpnpService.Registry, null otherwise
 	 */
-	public static Device getDevice(String uuid) {
+	public static Device<?, ?, ?> getDevice(String uuid) {
 		return uuid != null && MediaServer.upnpService != null ? MediaServer.upnpService.getRegistry().getDevice(UDN.valueOf(uuid), false) : null;
 	}
 
@@ -422,7 +421,7 @@ public class JUPnPDeviceHelper {
 	 * @param socket address of the checked remote device.
 	 * @return Device
 	 */
-	public static Device getDevice(InetAddress socket) {
+	public static Device<?, ?, ?> getDevice(InetAddress socket) {
 		if (MediaServer.upnpService != null) {
 			return getDevice(socket, MediaServer.upnpService.getRegistry().getDevices());
 		}
@@ -436,8 +435,9 @@ public class JUPnPDeviceHelper {
 	 * @param socket address of the checked remote device.
 	 * @return Device
 	 */
-	private static Device getDevice(InetAddress socket, Collection<Device> devices) {
-		for (Device device : devices) {
+	@SuppressWarnings("rawtypes") // The jUPnP Registry API returns Collection<Device>.
+	private static Device<?, ?, ?> getDevice(InetAddress socket, Collection<Device> devices) {
+		for (Device<?, ?, ?> device : devices) {
 			URL url = getURL(device);
 			if (url != null && url.getHost() != null) {
 				InetAddress[] addresses = DnsResolver.resolveAllByName(url.getHost());
@@ -451,7 +451,7 @@ public class JUPnPDeviceHelper {
 		return null;
 	}
 
-	private static URL getURL(Device device) {
+	private static URL getURL(Device<?, ?, ?> device) {
 		if (device instanceof RemoteDevice remoteDevice) {
 			return remoteDevice.getIdentity().getDescriptorURL();
 		} else if (device != null && device.getDetails() != null) {
@@ -467,9 +467,9 @@ public class JUPnPDeviceHelper {
 		return null;
 	}
 
-	private static List<String> getServiceNames(Device d) {
+	private static List<String> getServiceNames(Device<?, ?, ?> d) {
 		ArrayList<String> services = new ArrayList<>();
-		for (Service s : d.getServices()) {
+		for (Service<?, ?> s : d.getServices()) {
 			services.add(s.getServiceId().getId());
 		}
 		return services;
@@ -482,7 +482,7 @@ public class JUPnPDeviceHelper {
 		return null;
 	}
 
-	private static Map<String, String> getDeviceDetails(Device d) {
+	private static Map<String, String> getDeviceDetails(Device<?, ?, ?> d) {
 		if (d == null) {
 			return null;
 		}
@@ -521,7 +521,7 @@ public class JUPnPDeviceHelper {
 		return details;
 	}
 
-	private static String getDeviceDetailsString(Device d) {
+	private static String getDeviceDetailsString(Device<?, ?, ?> d) {
 		return StringUtils.join(getDeviceDetails(d).values(), " ");
 	}
 
@@ -532,7 +532,7 @@ public class JUPnPDeviceHelper {
 		return null;
 	}
 
-	private static String getDeviceIcon(Device d, int maxHeight) {
+	private static String getDeviceIcon(Device<?, ?, ?> d, int maxHeight) {
 		URL base = getURL(d);
 		Icon icon = null;
 		String url = null;
@@ -555,7 +555,7 @@ public class JUPnPDeviceHelper {
 		return url;
 	}
 
-	private static boolean isMediaRenderer(Device d) {
+	private static boolean isMediaRenderer(Device<?, ?, ?> d) {
 		String t = d.getType().getType();
 		for (DeviceType r : MEDIA_RENDERER_TYPES) {
 			if (r.getType().equals(t)) {
@@ -565,7 +565,7 @@ public class JUPnPDeviceHelper {
 		return false;
 	}
 
-	private static String getFriendlyName(Device d) {
+	private static String getFriendlyName(Device<?, ?, ?> d) {
 		return d != null ? d.getDetails().getFriendlyName() : null;
 	}
 
@@ -573,14 +573,14 @@ public class JUPnPDeviceHelper {
 	 * Get the device uuid if exists.
 	 */
 	public static String getUUID(InetAddress socket) {
-		Device d = getRendererDevice(socket);
+		Device<?, ?, ?> d = getRendererDevice(socket);
 		if (d != null) {
 			return getUUID(d);
 		}
 		return null;
 	}
 
-	private static String getUUID(Device d) {
+	private static String getUUID(Device<?, ?, ?> d) {
 		return d.getIdentity().getUdn().getIdentifierString();
 	}
 
@@ -599,26 +599,27 @@ public class JUPnPDeviceHelper {
 	}
 
 	// ConnectionManager
-	private static void getProtocolInfo(Device<?, RemoteDevice, ?> device) {
-		Service<RemoteDevice, RemoteService> connectionManager = device.findService(ServiceId.valueOf("ConnectionManager"));
+	private static void getProtocolInfo(Device<?, ?, ?> device) {
+		Service<?, ?> connectionManager = device.findService(ServiceId.valueOf("ConnectionManager"));
 		if (connectionManager != null) {
-			Action<RemoteService> action = connectionManager.getAction("GetProtocolInfo");
+			Action<?> action = connectionManager.getAction("GetProtocolInfo");
 			final String name = getFriendlyName(device);
 			if (action != null) {
 				final String uuid = getUUID(device);
-				ActionInvocation<RemoteService> actionInvocation = new ActionInvocation<>(action);
+				ActionInvocation<?> protocolInvocation = new ActionInvocation<>(action);
 
-				new ActionCallback(actionInvocation, MediaServer.upnpService.getControlPoint()) {
+				new ActionCallback(protocolInvocation, MediaServer.upnpService.getControlPoint()) {
 					@Override
+					@SuppressWarnings("rawtypes") // Required by the jUPnP ActionCallback API.
 					public void success(ActionInvocation invocation) {
-						Map<String, ActionArgumentValue<RemoteService>> outputs = invocation.getOutputMap();
-						ActionArgumentValue<RemoteService> sink = outputs.get("Sink");
+						Map<String, ? extends ActionArgumentValue<?>> outputs = protocolInvocation.getOutputMap();
+						ActionArgumentValue<?> sink = outputs.get("Sink");
 						if (sink != null && ConnectedRenderers.hasUuidRenderer(uuid)) {
 							ConnectedRenderers.getUuidRenderer(uuid).deviceProtocolInfo.add(DeviceProtocolInfo.GET_PROTOCOLINFO_SINK, sink.toString());
 						}
 						if (LOGGER.isTraceEnabled()) {
 							StringBuilder sb = new StringBuilder();
-							for (Map.Entry<String, ActionArgumentValue<RemoteService>> entry : outputs.entrySet()) {
+							for (var entry : outputs.entrySet()) {
 								if (entry.getValue() != null) {
 									String value = entry.getValue().toString();
 									if (StringUtils.isNotBlank(value)) {
@@ -636,6 +637,7 @@ public class JUPnPDeviceHelper {
 					}
 
 					@Override
+					@SuppressWarnings("rawtypes") // Required by the jUPnP ActionCallback API.
 					public void failure(ActionInvocation invocation, UpnpResponse operation, String defaultMsg) {
 						LOGGER.debug(
 							"GetProtocolInfo from \"{}\" failed with status code {}: {} ({})",
@@ -650,23 +652,23 @@ public class JUPnPDeviceHelper {
 		}
 	}
 
-	private static ActionInvocation send(final Device dev, String service, final String action, String... args) {
+	private static ActionInvocation<?> send(final Device<?, ?, ?> dev, String service, final String action, String... args) {
 		return send(dev, null, service, action, args);
 	}
 
 	// Convenience functions for sending various upnp service requests
-	private static ActionInvocation send(final Device dev, Renderer renderer, String service, final String action, String... args) {
-		Service svc = dev.findService(ServiceId.valueOf("urn:upnp-org:serviceId:" + service));
+	private static ActionInvocation<?> send(final Device<?, ?, ?> dev, Renderer renderer, String service, final String action, String... args) {
+		Service<?, ?> svc = dev.findService(ServiceId.valueOf("urn:upnp-org:serviceId:" + service));
 		final String uuid = getUUID(dev);
 		if (svc != null) {
-			Action x = svc.getAction(action);
+			Action<?> x = svc.getAction(action);
 			String name = getFriendlyName(dev);
 			// Don't spam the log with the GetPositionInfo because it is not important.
 			// The UMS is using it only to show the current state of the media playing.
 			boolean isNotGetPositionInfoRequest = !action.equals("GetPositionInfo");
 
 			if (x != null) {
-				ActionInvocation a = new ActionInvocation(x);
+				ActionInvocation<?> a = new ActionInvocation<>(x);
 				a.setInput(Renderer.INSTANCE_ID, "0");
 				for (int i = 0; i < args.length; i += 2) {
 					a.setInput(args[i], args[i + 1]);
@@ -677,11 +679,13 @@ public class JUPnPDeviceHelper {
 
 				new ActionCallback(a, MediaServer.upnpService.getControlPoint()) {
 					@Override
+					@SuppressWarnings("rawtypes") // Required by the jUPnP ActionCallback API.
 					public void success(ActionInvocation invocation) {
 						ConnectedRenderers.markUpnpRenderer(uuid, ACTIVE, true);
 					}
 
 					@Override
+					@SuppressWarnings("rawtypes") // Required by the jUPnP ActionCallback API.
 					public void failure(ActionInvocation invocation, UpnpResponse operation, String defaultMsg) {
 						if (invocation.getFailure() == null) {
 							invocation.setFailure(new ActionException(ErrorCode.ACTION_FAILED, defaultMsg));
@@ -712,7 +716,7 @@ public class JUPnPDeviceHelper {
 				}.run();
 
 				if (isNotGetPositionInfoRequest) {
-					for (ActionArgumentValue arg : a.getOutput()) {
+					for (ActionArgumentValue<?> arg : a.getOutput()) {
 						LOGGER.debug("Received from {}: {}={}", name, arg.getArgument().getName(), arg.toString());
 					}
 				}
@@ -730,109 +734,109 @@ public class JUPnPDeviceHelper {
 	}
 
 	// AVTransport Service
-	public static void play(Device dev) {
+	public static void play(Device<?, ?, ?> dev) {
 		send(dev, AV_TRANSPORT_SERVICE, "Play", "Speed", "1");
 	}
 
-	public static void pause(Device dev) {
+	public static void pause(Device<?, ?, ?> dev) {
 		send(dev, AV_TRANSPORT_SERVICE, "Pause");
 	}
 
-	public static void next(Device dev) {
+	public static void next(Device<?, ?, ?> dev) {
 		send(dev, AV_TRANSPORT_SERVICE, "Next");
 	}
 
-	public static void previous(Device dev) {
+	public static void previous(Device<?, ?, ?> dev) {
 		send(dev, AV_TRANSPORT_SERVICE, "Previous");
 	}
 
-	public static void seek(Device dev, String mode, String target) {
+	public static void seek(Device<?, ?, ?> dev, String mode, String target) {
 		// REL_TIME target format is "hh:mm:ss"
 		send(dev, AV_TRANSPORT_SERVICE, "Seek", "Unit", mode, "Target", target);
 	}
 
-	public static void stop(Device dev) {
+	public static void stop(Device<?, ?, ?> dev) {
 		send(dev, AV_TRANSPORT_SERVICE, "Stop");
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getCurrentTransportState(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportInfo");
+	public static String getCurrentTransportState(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportInfo");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("CurrentTransportState");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("CurrentTransportState");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getCurrentTransportActions(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetCurrentTransportActions");
+	public static String getCurrentTransportActions(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetCurrentTransportActions");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("CurrentTransportActions");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("CurrentTransportActions");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getDeviceCapabilities(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetDeviceCapabilities");
+	public static String getDeviceCapabilities(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetDeviceCapabilities");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("DeviceCapabilities");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("DeviceCapabilities");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getMediaInfo(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetMediaInfo");
+	public static String getMediaInfo(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetMediaInfo");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("MediaInfo");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("MediaInfo");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getTransportInfo(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportInfo");
+	public static String getTransportInfo(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportInfo");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("TransportInfo");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("TransportInfo");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getTransportSettings(Device dev) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportSettings");
+	public static String getTransportSettings(Device<?, ?, ?> dev) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "GetTransportSettings");
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("TransportSettings");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("TransportSettings");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
-	public static boolean setAVTransportURI(Device dev, String uri, String metaData) {
+	public static boolean setAVTransportURI(Device<?, ?, ?> dev, String uri, String metaData) {
 		if (dev == null) {
 			return false;
 		}
 		// Metadata is a complete DIDL-Lite document. The SOAP layer escapes it.
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "SetAVTransportURI", "CurrentURI", uri,
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "SetAVTransportURI", "CurrentURI", uri,
 			"CurrentURIMetaData", metaData);
 		return invocation != null && invocation.getFailure() == null;
 	}
@@ -840,19 +844,19 @@ public class JUPnPDeviceHelper {
 	/**
 	 * Seems not used.
 	 */
-	public static void setPlayMode(Device dev, String mode) {
+	public static void setPlayMode(Device<?, ?, ?> dev, String mode) {
 		send(dev, AV_TRANSPORT_SERVICE, "SetPlayMode", "NewPlayMode", mode);
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String xDlnaGetBytePositionInfo(Device dev, String trackSize) {
-		ActionInvocation invocation = send(dev, AV_TRANSPORT_SERVICE, "X_DLNA_GetBytePositionInfo", "TrackSize", trackSize);
+	public static String xDlnaGetBytePositionInfo(Device<?, ?, ?> dev, String trackSize) {
+		ActionInvocation<?> invocation = send(dev, AV_TRANSPORT_SERVICE, "X_DLNA_GetBytePositionInfo", "TrackSize", trackSize);
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("BytePositionInfo");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("BytePositionInfo");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
@@ -862,54 +866,54 @@ public class JUPnPDeviceHelper {
 	/**
 	 * Seems not used.
 	 */
-	public static String getMute(Device dev) {
+	public static String getMute(Device<?, ?, ?> dev) {
 		return getMute(dev, MASTER);
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getMute(Device dev, String channel) {
-		ActionInvocation invocation = send(dev, RENDERING_CONTROL_SERVICE, "GetMute", "Channel", channel);
+	public static String getMute(Device<?, ?, ?> dev, String channel) {
+		ActionInvocation<?> invocation = send(dev, RENDERING_CONTROL_SERVICE, "GetMute", "Channel", channel);
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("Mute");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("Mute");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getVolume(Device dev) {
+	public static String getVolume(Device<?, ?, ?> dev) {
 		return getVolume(dev, MASTER);
 	}
 
 	/**
 	 * Seems not used.
 	 */
-	public static String getVolume(Device dev, String channel) {
-		ActionInvocation invocation = send(dev, RENDERING_CONTROL_SERVICE, "GetVolume", "Channel", channel);
+	public static String getVolume(Device<?, ?, ?> dev, String channel) {
+		ActionInvocation<?> invocation = send(dev, RENDERING_CONTROL_SERVICE, "GetVolume", "Channel", channel);
 		if (invocation == null) {
 			return null;
 		}
-		ActionArgumentValue argumentValue = invocation.getOutput("Volume");
+		ActionArgumentValue<?> argumentValue = invocation.getOutput("Volume");
 		return argumentValue == null ? null : argumentValue.toString();
 	}
 
-	public static void setMute(Device dev, boolean on) {
+	public static void setMute(Device<?, ?, ?> dev, boolean on) {
 		setMute(dev, on, MASTER);
 	}
 
-	public static void setMute(Device dev, boolean on, String channel) {
+	public static void setMute(Device<?, ?, ?> dev, boolean on, String channel) {
 		send(dev, RENDERING_CONTROL_SERVICE, "SetMute", "DesiredMute", on ? "1" : "0", "Channel", channel);
 	}
 
-	public static void setVolume(Device dev, int volume) {
+	public static void setVolume(Device<?, ?, ?> dev, int volume) {
 		setVolume(dev, volume, MASTER);
 	}
 
-	public static void setVolume(Device dev, int volume, String channel) {
+	public static void setVolume(Device<?, ?, ?> dev, int volume, String channel) {
 		// volume = 1 to 100
 		send(dev, RENDERING_CONTROL_SERVICE, "SetVolume", "DesiredVolume", String.valueOf(volume), "Channel", channel);
 	}
