@@ -12,14 +12,14 @@ import net.pms.renderers.Renderer;
  * Upcoming events (scheduled show episodes) of a network. Each event contributes the current,
  * already aired episode as a directly playable item (when available) plus a container holding the
  * show's older, on-demand episodes. The episode content URLs are signed and expire, so the children
- * are (re)resolved on every browse instead of being cached.
+ * are rebuilt when the event list is refreshed by AudioAddictService.
  */
 public class AudioAddictEvents extends AudioAddictFolder {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(AudioAddictEvents.class.getName());
 
 	private final Platform network;
-	private volatile long builtAt = 0;
+	private List<AudioAddictEventDto> renderedEvents;
 
 	public AudioAddictEvents(Renderer renderer, Platform network) {
 		super(renderer, "Events", network, null);
@@ -27,36 +27,35 @@ public class AudioAddictEvents extends AudioAddictFolder {
 	}
 
 	@Override
-	public synchronized void discoverChildren() {
-		if (!needsRebuild()) {
-			return;
-		}
-		rebuild();
+	public void discoverChildren() {
+		refreshChildren();
 	}
 
 	@Override
 	public boolean isRefreshNeeded() {
-		// Content URLs are time limited, so always refetch fresh ones on browse.
+		// Check the event cache on browse because the signed content URLs expire.
 		return true;
 	}
 
 	@Override
-	public synchronized void doRefreshChildren() {
-		rebuild();
+	public void doRefreshChildren() {
+		refreshChildren();
 	}
 
-	private void rebuild() {
-		clearChildren();
-		addEvents();
-		builtAt = System.currentTimeMillis();
+	@Override
+	public synchronized void clearChildren() {
+		super.clearChildren();
+		renderedEvents = null;
 	}
 
-	private boolean needsRebuild() {
-		return getChildren().isEmpty() || builtAt < AudioAddictService.get().getUpcomingEventsFetchedAt(network);
-	}
-
-	private void addEvents() {
+	@Override
+	public synchronized boolean refreshChildren() {
 		List<AudioAddictEventDto> events = AudioAddictService.get().getUpcomingEvents(network);
+		// The provider returns the same list until the cached event data expires.
+		if (events == renderedEvents || events.isEmpty() && getChildren().isEmpty()) {
+			return false;
+		}
+		clearChildren();
 		LOGGER.debug("{} : adding {} events.", network.displayName, events.size());
 		for (AudioAddictEventDto event : events) {
 			// Every event we list has a playable content stream (that is what makes currentEpisode
@@ -69,5 +68,7 @@ public class AudioAddictEvents extends AudioAddictFolder {
 				addChild(new AudioAddictShowEpisodes(renderer, network, event.showSlug, event.showName, event.albumArt));
 			}
 		}
+		renderedEvents = events;
+		return true;
 	}
 }

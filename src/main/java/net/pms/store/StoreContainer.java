@@ -480,9 +480,8 @@ public class StoreContainer extends StoreResource {
 		}
 	}
 
-	protected void refreshChildrenIfNeeded() {
-		if (isDiscovered() && isRefreshNeeded()) {
-			refreshChildren();
+	protected synchronized void refreshChildrenIfNeeded() {
+		if (isDiscovered() && isRefreshNeeded() && refreshChildren()) {
 			notifyRefreshIfChanged();
 		}
 	}

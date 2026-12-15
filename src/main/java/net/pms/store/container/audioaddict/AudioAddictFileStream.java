@@ -72,6 +72,11 @@ public class AudioAddictFileStream extends WebAudioStream {
 	}
 
 	@Override
+	public long lengthForBrowse() {
+		return cachedLength;
+	}
+
+	@Override
 	public long length() {
 		if (cachedLength == -1) {
 			synchronized (this) {
