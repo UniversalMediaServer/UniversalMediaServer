@@ -159,7 +159,7 @@ public final class ResourceVariants {
 				res.setDuration(media.getDurationString());
 			}
 			if (variant == ResourceVariant.ORIGINAL) {
-				long length = source.length();
+				long length = source.lengthForBrowse();
 				if (!source.isUnboundedLiveStream() && length >= 0 && length != StoreResource.TRANS_SIZE) {
 					res.setSize(length);
 				}

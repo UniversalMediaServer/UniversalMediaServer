@@ -23,16 +23,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.xml.parsers.DocumentBuilderFactory;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.configuration.RendererConfiguration;
 import net.pms.encoders.EncodingFormat;
 import net.pms.encoders.ResourceVariantHls;
+import net.pms.external.audioaddict.AudioAddictTrackDto;
 import net.pms.formats.Format;
 import net.pms.media.video.MediaVideo;
 import net.pms.dlna.DidlHelper;
@@ -45,6 +49,7 @@ import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.Result;
 import net.pms.network.mediaserver.jupnp.support.contentdirectory.result.StoreResourceHelper;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.ControlPoint;
+import net.pms.store.container.audioaddict.AudioAddictFileStream;
 import net.pms.store.item.FeedItem;
 import net.pms.store.item.RealFile;
 import net.pms.store.item.WebAudioStream;
@@ -119,6 +124,50 @@ class ResourceVariantsTest {
 			assertEquals("12345", original.getAttribute("size"));
 			assertTrue(original.getTextContent().contains("/variant/original/"));
 			assertFalse(original.getAttribute("protocolInfo").contains("DLNA.ORG_PN="));
+		}
+	}
+
+	@Test
+	void browsingAudioAddictDoesNotProbeTheOrigin() throws Exception {
+		AtomicInteger probes = new AtomicInteger();
+		HttpServer origin = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		origin.createContext("/episode.mp3", exchange -> {
+			try (exchange) {
+				if ("bytes=0-1".equals(exchange.getRequestHeaders().getFirst("Range"))) {
+					probes.incrementAndGet();
+					exchange.getResponseHeaders().set("Content-Range", "bytes 0-1/12345");
+					exchange.sendResponseHeaders(206, 2);
+					exchange.getResponseBody().write(new byte[2]);
+				} else {
+					exchange.sendResponseHeaders(400, -1);
+				}
+			}
+		});
+		origin.start();
+		try {
+			AudioAddictTrackDto track = new AudioAddictTrackDto();
+			track.title = "An episode";
+			track.contentUrl = "http://127.0.0.1:" + origin.getAddress().getPort() + "/episode.mp3";
+			var episode = AudioAddictFileStream.from(ControlPoint.getRenderer(), track);
+			episode.setId("124");
+			assertTrue(episode.isValid());
+			assertTrue(ResourceVariants.appliesTo(episode));
+			for (String xml : List.of(
+				DidlHelper.getDidlResults(List.of(episode)),
+				new Result().addItem(StoreResourceHelper.getItem(episode, "*")).toString()
+			)) {
+				assertTrue(xml.contains("/variant/original/"), xml);
+				assertFalse(xml.contains(" size="), xml);
+			}
+			assertEquals(0, probes.get());
+
+			var playback = ResourceVariants.bind(episode, new Renderer((String) null), ResourceVariant.ORIGINAL);
+			assertEquals(12345, playback.length());
+			assertFalse(playback.isUnboundedLiveStream());
+			assertEquals(12345L, ResourceVariants.resources(episode).getFirst().getSize().longValue());
+			assertEquals(1, probes.get());
+		} finally {
+			origin.stop(0);
 		}
 	}
 

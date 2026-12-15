@@ -826,8 +826,9 @@ public class MediaStore extends StoreContainer {
 							storeContainer.refreshChildrenIfNeeded();
 						}
 					}
-				} else {
-					if (resource instanceof StoreContainer storeContainer) {
+				} else if (resource instanceof StoreContainer storeContainer) {
+					// Collect the same children that discovery just refreshed.
+					synchronized (storeContainer) {
 						storeContainer.discover(true);
 
 						int count = storeContainer.getChildren().size();

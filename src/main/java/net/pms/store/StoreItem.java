@@ -256,6 +256,14 @@ public abstract class StoreItem extends StoreResource {
 	}
 
 	/**
+	 * Returns the length to advertise when browsing, or -1 if it is not known.
+	 * Remote items can omit the size until playback has resolved it.
+	 */
+	public long lengthForBrowse() {
+		return length();
+	}
+
+	/**
 	 * @return whether this item is an unbounded, non-seekable live stream (radio-style) that must
 	 * be served as a single persistent HTTP 200 response without byte ranges, rather than as a
 	 * seekable file.
