@@ -578,7 +578,6 @@ public class Renderer extends RendererDeviceConfiguration {
 		}
 	}
 
-
 	/**
 	 * Returns the maximum bitrate (in bits-per-second) as defined by
 	 * whichever is lower out of the renderer setting or user setting.
@@ -624,11 +623,15 @@ public class Renderer extends RendererDeviceConfiguration {
 
 	public void alert() {
 		String transportState = data.get(TRANSPORT_STATE);
-		if (JUPnPDeviceHelper.isUpnpDevice(uuid) &&
-				(monitorThread == null || !monitorThread.isAlive()) &&
-				(PLAYING.equals(transportState) ||
+		if (
+			JUPnPDeviceHelper.isUpnpDevice(uuid) &&
+			(monitorThread == null || !monitorThread.isAlive()) &&
+			(
+				PLAYING.equals(transportState) ||
 				RECORDING.equals(transportState) ||
-				TRANSITIONING.equals(transportState))) {
+				TRANSITIONING.equals(transportState)
+			)
+		) {
 			monitor();
 		}
 		for (ActionListener l : listeners) {
@@ -648,10 +651,14 @@ public class Renderer extends RendererDeviceConfiguration {
 	public void monitor() {
 		monitorThread = new Thread(() -> {
 			String transportState = data.get(TRANSPORT_STATE);
-			while (active &&
-					(PLAYING.equals(transportState) ||
+			while (
+				active &&
+				(
+					PLAYING.equals(transportState) ||
 					RECORDING.equals(transportState) ||
-					TRANSITIONING.equals(transportState))) {
+					TRANSITIONING.equals(transportState)
+				)
+			) {
 				UMSUtils.sleep(1000);
 				// Send the GetPositionRequest only when renderer supports it
 				if (isGetPositionInfoImplemented) {
