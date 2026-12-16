@@ -18,6 +18,7 @@ package net.pms.network.mediaserver;
 
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.util.Objects;
 import java.util.UUID;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
@@ -199,7 +200,7 @@ public class MediaServer {
 
 	public static void resetIfNeeded() {
 		NetworkInterfaceAssociation ia = NetworkConfiguration.getNetworkInterfaceAssociationFromConfig();
-		if (ia == null || ia.getAddr() != inetAddress || ia.getIface() != networkInterface) {
+		if (ia == null || !Objects.equals(ia.getAddr(), inetAddress) || ia.getIface() != networkInterface) {
 			//reset the server, network have changed
 			//ia is null will fail into WAITING
 			LOGGER.info("Restarting the media server as network configuration has changed");
