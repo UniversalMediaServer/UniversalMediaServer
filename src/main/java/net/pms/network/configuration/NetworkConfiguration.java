@@ -17,8 +17,11 @@
 package net.pms.network.configuration;
 
 import com.google.gson.JsonArray;
+import java.io.IOException;
+import java.net.DatagramSocket;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.UnknownHostException;
@@ -29,8 +32,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.network.mediaserver.MediaServerNetworkConfigurationListener;
@@ -74,6 +79,13 @@ public class NetworkConfiguration {
 	 * This assumes that interfaces order in the OS is made upon their importance.
 	 */
 	private static final List<Integer> INTERFACES_WITH_ASSOCIATED_ADDRESS = new ArrayList<>();
+
+	/**
+	 * Any address outside the local network, used only to ask the system which
+	 * route it would take; nothing is sent to it. 192.0.2.1 is in TEST-NET-1
+	 * (RFC 5737), reserved for documentation, so it belongs to no real host.
+	 */
+	private static final byte[] ROUTE_PROBE_ADDRESS = {(byte) 192, 0, 2, 1};
 
 	/**
 	 * The map of IP addresses connected to an interface name.
@@ -554,36 +566,127 @@ public class NetworkConfiguration {
 	}
 
 	/**
-	 * Returns the first interface from the list of discovered interfaces whose
-	 * have an IPV4 address and are supporting multicast. If the real interface
-	 * is not found the first virtual interface is returned.
-	 * If no such interface can be found or if no interfaces were discovered the
-	 * <code>null</code> is returned.
+	 * Returns the interface to use when none is configured, from the
+	 * discovered interfaces that have an IPv4 address and support multicast.
+	 * See {@link #chooseInterface} for the order of preference.
 	 *
-	 * @return The first interface with the associated IP address.
+	 * @return The chosen interface, or <code>null</code> if there is none.
 	 */
 	private static NetworkInterfaceAssociation getFirstInterfaceWithAddress() {
+		List<NetworkInterfaceAssociation> candidates = new ArrayList<>();
+		List<Integer> indices;
 		synchronized (INTERFACES_WITH_ASSOCIATED_ADDRESS) {
-			if (INTERFACES_WITH_ASSOCIATED_ADDRESS.isEmpty()) {
-				return null;
-			}
-
-			List<Integer> virtualInterfaces = new ArrayList<>();
-			for (Integer interfaceIndex : INTERFACES_WITH_ASSOCIATED_ADDRESS) {
-				if (INTERFACES_ASSOCIATIONS.get(interfaceIndex).getDisplayName().toLowerCase().contains("virtual")) {
-					virtualInterfaces.add(interfaceIndex);
-					continue;
+			indices = new ArrayList<>(INTERFACES_WITH_ASSOCIATED_ADDRESS);
+		}
+		synchronized (INTERFACES_ASSOCIATIONS) {
+			for (Integer index : indices) {
+				NetworkInterfaceAssociation association = INTERFACES_ASSOCIATIONS.get(index);
+				if (association != null && association.getAddr() != null) {
+					candidates.add(association);
 				}
-
-				return INTERFACES_ASSOCIATIONS.get(interfaceIndex);
 			}
+		}
 
-			// We did not find any non-virtual INTERFACES, so choose the first virtual one if it exists
-			if (!virtualInterfaces.isEmpty()) {
-				return INTERFACES_ASSOCIATIONS.get(virtualInterfaces.get(0));
+		InetAddress routeAddress = getRouteProbeAddress();
+		NetworkInterface routeInterface = getInterfaceForAddress(routeAddress);
+		Predicate<NetworkInterfaceAssociation> isDefaultRoute = ia -> routeInterface != null && ia.getIface().equals(routeInterface);
+		Predicate<NetworkInterfaceAssociation> isVirtual = ia -> isVirtualInterface(ia.getShortName(), ia.getDisplayName());
+		NetworkInterfaceAssociation chosen = chooseInterface(candidates, isDefaultRoute, isVirtual, NetworkConfiguration::isPointToPoint);
+		if (chosen != null) {
+			String reason;
+			if (isPointToPoint(chosen)) {
+				reason = "only point-to-point (VPN) interfaces are available";
+			} else if (isDefaultRoute.test(chosen)) {
+				reason = "it carries the route to the probe address";
+			} else if (isVirtual.test(chosen)) {
+				reason = "no real interface is available";
+			} else {
+				reason = "no eligible interface matches the route probe, using the first one";
 			}
+			LOGGER.info("Using network interface {} ({}): {}", chosen.getShortName(), chosen.getAddr().getHostAddress(), reason);
+		}
+		return withRouteAddress(chosen, routeInterface, routeAddress);
+	}
 
+	static NetworkInterfaceAssociation withRouteAddress(NetworkInterfaceAssociation chosen, NetworkInterface routeInterface, InetAddress routeAddress) {
+		if (chosen != null && routeAddress != null && routeInterface != null && chosen.getIface().equals(routeInterface) && !isPointToPoint(chosen)) {
+			// Keep the route-selected address even when the interface has multiple IPv4 addresses.
+			return new NetworkInterfaceAssociation(routeAddress, chosen.getIface(), null);
+		}
+		return chosen;
+	}
+
+	static boolean isVirtualInterface(String name, String displayName) {
+		String lowerName = name.toLowerCase(Locale.ROOT);
+		return displayName.toLowerCase(Locale.ROOT).contains("virtual") || lowerName.equals("docker0") ||
+			lowerName.startsWith("br-") || lowerName.startsWith("veth");
+	}
+
+	private static NetworkInterface getInterfaceForAddress(InetAddress address) {
+		if (address == null) {
 			return null;
+		}
+		try {
+			return NetworkInterface.getByInetAddress(address);
+		} catch (SocketException e) {
+			LOGGER.trace("Unable to resolve route probe interface: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * Picks the interface for automatic mode, in this order: the one carrying
+	 * the route to the probe destination, the first real one, the first virtual one, the first
+	 * point-to-point one. Point-to-point interfaces (VPN tunnels) come last
+	 * because UPnP discovery doesn't reach the local network through them.
+	 *
+	 * @return The chosen candidate, or <code>null</code> if there are none.
+	 */
+	static <T> T chooseInterface(List<T> candidates, Predicate<T> isDefaultRoute, Predicate<T> isVirtual, Predicate<T> isPointToPoint) {
+		T firstReal = null;
+		T firstVirtual = null;
+		T firstPointToPoint = null;
+		for (T candidate : candidates) {
+			if (isPointToPoint.test(candidate)) {
+				firstPointToPoint = firstPointToPoint == null ? candidate : firstPointToPoint;
+			} else if (isDefaultRoute.test(candidate)) {
+				return candidate;
+			} else if (isVirtual.test(candidate)) {
+				firstVirtual = firstVirtual == null ? candidate : firstVirtual;
+			} else {
+				firstReal = firstReal == null ? candidate : firstReal;
+			}
+		}
+
+		if (firstReal != null) {
+			return firstReal;
+		}
+		return firstVirtual != null ? firstVirtual : firstPointToPoint;
+	}
+
+	/**
+	 * Returns the local address selected for the probe destination, or
+	 * <code>null</code> if the route lookup fails. A specific or policy route
+	 * may differ from the default route.
+	 */
+	private static InetAddress getRouteProbeAddress() {
+		// Connecting a UDP socket sends nothing, it only makes the system pick the route and local address
+		try (DatagramSocket socket = new DatagramSocket()) {
+			// connect(SocketAddress) throws SocketException without a route, connect(InetAddress, int) an unchecked exception
+			socket.connect(new InetSocketAddress(InetAddress.getByAddress(ROUTE_PROBE_ADDRESS), 9));
+			InetAddress address = socket.getLocalAddress();
+			return address.isAnyLocalAddress() ? null : address;
+		} catch (IOException e) {
+			LOGGER.trace("Route probe failed: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	private static boolean isPointToPoint(NetworkInterfaceAssociation ia) {
+		try {
+			return ia.getIface().isPointToPoint();
+		} catch (SocketException e) {
+			return false;
 		}
 	}
 
