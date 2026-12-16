@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Dependencies
+
+- Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
+
 ## [16.0.0-b2](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/16.0.0-b1...16.0.0-b2) (2026-12-06)
 
 ### General
