@@ -3,7 +3,9 @@ package net.pms.encoders;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
+import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.formats.v2.SubtitleType;
@@ -13,6 +15,7 @@ import net.pms.media.MediaLang;
 import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.renderers.Renderer;
 import net.pms.renderers.devices.WebGuiRenderer;
 import net.pms.store.container.FileTranscodeVirtualFolder;
@@ -112,6 +115,23 @@ class FFmpegHlsSubtitlesTest {
 		assertFalse(command.contains("0:V")); // no second, unfiltered video output
 		assertTrue(command.contains("0:a:0"));
 		assertFalse(HlsHelper.getHLSm3u8(item, renderer, "/").contains("TYPE=SUBTITLES"));
+	}
+
+	@Test
+	void resolvedInputsKeepBurnedSubtitlesAndScalingInOneVideoFilter() throws Exception {
+		var sub = subtitle(100);
+		sub.setExternalFileOnly(new File("selected.srt"));
+		item.setMediaSubtitle(sub);
+		List<VideoSource> sources = List.of(
+			new VideoSource(URI.create("https://video.example/video"), Map.of()),
+			new VideoSource(URI.create("https://audio.example/audio"), Map.of()));
+		var command = engine.buildCommand(item, item.getMediaInfo(), params, sources);
+		String filter = command.get(command.indexOf("-filter_complex") + 1);
+		assertTrue(filter.contains("selected.srt"), filter);
+		assertTrue(filter.contains("force_original_aspect_ratio=decrease"), filter);
+		assertFalse(command.contains("-vf"));
+		assertFalse(command.contains("0:v:0"));
+		assertTrue(command.contains("1:a:0"));
 	}
 
 	@Test

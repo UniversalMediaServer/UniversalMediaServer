@@ -177,7 +177,12 @@ final class HlsTranscodeCache {
 			args.addAll(List.of("-progress", directory.resolve("progress.log").toString()));
 			if (first > 0) {
 				if (!profile.seekInOutput || profile.subtitles) {
-					args.addAll(args.indexOf("-i"), List.of("-ss", Double.toString(first)));
+					// Resolved web media may have separate video and audio inputs.
+					for (int i = args.size() - 1; i >= 0; i--) {
+						if ("-i".equals(args.get(i))) {
+							args.addAll(i, List.of("-ss", Double.toString(first)));
+						}
+					}
 				} else {
 					// Keep absolute frame timestamps across independently encoded windows.
 					if (args.contains("-c:a")) {
@@ -189,7 +194,12 @@ final class HlsTranscodeCache {
 						if (graph >= 0) {
 							args.set(graph + 1, args.get(graph + 1) + "," + trim);
 						} else {
-							args.addAll(List.of("-vf", trim));
+							int filter = args.indexOf("-vf");
+							if (filter >= 0) {
+								args.set(filter + 1, args.get(filter + 1) + "," + trim);
+							} else {
+								args.addAll(List.of("-vf", trim));
+							}
 						}
 					}
 				}

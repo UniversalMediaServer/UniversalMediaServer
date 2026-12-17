@@ -3,6 +3,8 @@ package net.pms.network;
 import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.servlet.AsyncContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,26 +25,57 @@ class HttpServletHelperTest {
 
 	@Test
 	void completesSuccessfulCopyAndClosesStreams() {
-		copy(false, false);
+		copy(false, false, false);
 	}
 
 	@Test
 	void toleratesRequestCompletedWhileCopying() {
-		copy(true, false);
+		copy(true, false, false);
 	}
 
 	@Test
 	void disconnectStillClosesInputWhenRequestIsAlreadyComplete() {
-		copy(true, true);
+		copy(true, true, false);
 	}
 
-	private static void copy(boolean alreadyComplete, boolean disconnect) {
+	@Test
+	void audioDiagnosticsStillFinishWhenTheRequestHasAlreadyCompleted() {
+		copy(true, true, true);
+	}
+
+	private static void copy(boolean alreadyComplete, boolean disconnect, boolean audio) {
 		var completed = new AtomicInteger();
 		var inputClosed = new AtomicBoolean();
 		var outputClosed = new AtomicBoolean();
+		HttpServletRequest request = (HttpServletRequest) Proxy.newProxyInstance(
+			HttpServletRequest.class.getClassLoader(), new Class<?>[] {HttpServletRequest.class},
+			(proxy, method, args) -> switch (method.getName()) {
+				case "getRemoteAddr" -> "127.0.0.1";
+				case "getRemotePort" -> 1234;
+				case "getMethod" -> "GET";
+				case "getHeader" -> null;
+				default -> throw new AssertionError(method.getName());
+			});
+		HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(
+			HttpServletResponse.class.getClassLoader(), new Class<?>[] {HttpServletResponse.class},
+			(proxy, method, args) -> switch (method.getName()) {
+				case "getContentType" -> audio ? "audio/mpeg" : "video/mp2t";
+				case "getStatus" -> 200;
+				case "getHeader" -> null;
+				default -> throw new AssertionError(method.getName());
+			});
 		AsyncContext context = (AsyncContext) Proxy.newProxyInstance(
 			AsyncContext.class.getClassLoader(), new Class<?>[] {AsyncContext.class}, (proxy, method, args) -> {
 				switch (method.getName()) {
+					case "getRequest" -> {
+						return request;
+					}
+					case "getResponse" -> {
+						return response;
+					}
+					case "getTimeout" -> {
+						return 30000L;
+					}
 					case "start" -> ((Runnable) args[0]).run();
 					case "addListener" -> { }
 					case "complete" -> {

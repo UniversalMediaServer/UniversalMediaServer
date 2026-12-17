@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -108,6 +109,17 @@ class HlsTranscodeCacheTest {
 	}
 
 	@Test
+	void outputSeekPreservesExistingVideoFilters() throws Exception {
+		item.getMediaInfo().setContainer(FormatConfiguration.MPEGTS);
+		command = new ArrayList<>(command);
+		command.addAll(List.of("-vf", "scale=640:360"));
+		assertEquals("54.0", read(9));
+		var args = Files.readAllLines(temp.resolve("arguments"));
+		assertEquals("scale=640:360,trim=start=48.0", args.get(args.indexOf("-vf") + 1));
+		assertEquals(args.indexOf("-vf"), args.lastIndexOf("-vf"));
+	}
+
+	@Test
 	void closingAnUnreadStreamDoesNotLaunchAProcess() throws Exception {
 		var stream = open(0);
 		assertEquals(0, stream.read(new byte[0]));
@@ -124,7 +136,11 @@ class HlsTranscodeCacheTest {
 			Files.write(temp.resolve("arguments"), args);
 			double start = args.contains("-ss") ? Double.parseDouble(args.get(args.indexOf("-ss") + 1)) : 0;
 			if (args.contains("-vf")) {
-				start = Double.parseDouble(args.get(args.indexOf("-vf") + 1).substring("trim=start=".length()));
+				String filter = args.get(args.indexOf("-vf") + 1);
+				int trim = filter.lastIndexOf("trim=start=");
+				if (trim >= 0) {
+					start = Double.parseDouble(filter.substring(trim + "trim=start=".length()));
+				}
 			}
 			Files.writeString(temp.resolve("starts"), start + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 			if (Files.deleteIfExists(temp.resolve("fail-once"))) {

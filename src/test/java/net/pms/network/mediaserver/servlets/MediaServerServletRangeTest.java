@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.media.MediaInfo;
@@ -54,6 +55,7 @@ class MediaServerServletRangeTest {
 	private static Server server;
 	private static LocalConnector connector;
 	private static UmsConfiguration previousConfiguration;
+	private static final AtomicInteger SOURCE_OPENS = new AtomicInteger();
 
 	@BeforeAll
 	static void startServer(@TempDir Path tempDir) throws Exception {
@@ -66,8 +68,9 @@ class MediaServerServletRangeTest {
 				return true;
 			}
 		};
-		RealFile transcode = transcode(renderer, false);
-		RealFile chunkedTranscode = transcode(chunkedRenderer, true);
+		RealFile transcode = transcode(renderer, false, false);
+		RealFile chunkedTranscode = transcode(chunkedRenderer, true, false);
+		RealFile live = transcode(renderer, true, true);
 		Path path = Files.write(tempDir.resolve("movie.mp4"), VIDEO);
 		RealFile file = new RealFile(renderer, path.toFile());
 		file.setMediaInfo(new MediaInfo());
@@ -81,6 +84,7 @@ class MediaServerServletRangeTest {
 				RealFile item = switch (req.getRequestURI()) {
 					case "/file" -> file;
 					case "/chunked-transcode" -> chunkedTranscode;
+					case "/live" -> live;
 					default -> transcode;
 				};
 				Renderer requestRenderer = item == chunkedTranscode ? chunkedRenderer : renderer;
@@ -93,7 +97,7 @@ class MediaServerServletRangeTest {
 		server.start();
 	}
 
-	private static RealFile transcode(Renderer renderer, boolean emptyBuffer) {
+	private static RealFile transcode(Renderer renderer, boolean emptyBuffer, boolean live) {
 		return new RealFile(renderer, new File("video.ts")) {
 			@Override
 			public long length() {
@@ -106,7 +110,13 @@ class MediaServerServletRangeTest {
 			}
 
 			@Override
+			public boolean isUnboundedLiveStream() {
+				return live;
+			}
+
+			@Override
 			public InputStream getInputStream(Range range) {
+				SOURCE_OPENS.incrementAndGet();
 				int offset = range instanceof ByteRange bytes ? Math.toIntExact(bytes.getStart()) : 0;
 				return new ByteArrayInputStream(VIDEO, offset, VIDEO.length - offset) {
 					@Override
@@ -131,6 +141,7 @@ class MediaServerServletRangeTest {
 	}
 
 	private static HttpTester.Response get(String path, String range) throws Exception {
+		SOURCE_OPENS.set(0);
 		String rangeHeader = range == null ? "" : "Range: bytes=" + range + "\r\n";
 		String request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n" + rangeHeader + "Connection: close\r\n\r\n";
 		return HttpTester.parseResponse(connector.getResponse(StandardCharsets.US_ASCII.encode(request), 10, TimeUnit.SECONDS));
@@ -142,6 +153,20 @@ class MediaServerServletRangeTest {
 		assertEquals(200, response.getStatus());
 		assertNull(response.get("Content-Range"));
 		assertArrayEquals(VIDEO, response.getContentBytes());
+		assertEquals(1, SOURCE_OPENS.get());
+	}
+
+	@Test
+	void liveStreamIgnoresByteRangesAndOpensItsSourceOnlyOnce() throws Exception {
+		for (String range : new String[]{null, "0-0", "2-3", "1000-"}) {
+			HttpTester.Response response = get("/live", range);
+			assertEquals(200, response.getStatus(), range);
+			assertNull(response.get("Content-Range"), range);
+			assertNull(response.get("Content-Length"), range);
+			assertEquals("none", response.get("Accept-Ranges"), range);
+			assertArrayEquals(VIDEO, response.getContentBytes(), range);
+			assertEquals(1, SOURCE_OPENS.get(), range);
+		}
 	}
 
 	@Test

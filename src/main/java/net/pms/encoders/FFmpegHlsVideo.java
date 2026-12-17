@@ -25,6 +25,7 @@ import net.pms.io.OutputParams;
 import net.pms.io.ProcessWrapper;
 import net.pms.media.MediaInfo;
 import net.pms.network.HTTPResource;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.store.StoreItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,14 +52,20 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			MediaInfo media,
 			OutputParams params
 	) throws IOException {
-		List<String> command = buildCommand(resource, media, params);
-		if (command == null) {
-			return null;
-		}
-		return new InternalJavaProcessImpl(HlsTranscodeCache.open(resource, media, params, command));
+		return launchTranscode(resource, media, params, List.of());
+	}
+
+	ProcessWrapper launchTranscode(StoreItem resource, MediaInfo media, OutputParams params,
+		List<VideoSource> sources) throws IOException {
+		List<String> command = buildCommand(resource, media, params, sources);
+		return command == null ? null : new InternalJavaProcessImpl(HlsTranscodeCache.open(resource, media, params, command));
 	}
 
 	List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams params) throws IOException {
+		return buildCommand(resource, media, params, List.of());
+	}
+
+	List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams params, List<VideoSource> sources) throws IOException {
 		if (!params.isHlsConfigured()) {
 			LOGGER.error("No Hls configuration to transcode.");
 			return null;
@@ -75,7 +82,7 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		if (needSubtitle && subtitleMode != HlsHelper.SubtitleMode.WEBVTT) {
 			return null;
 		}
-		String filename = resource.getFileName();
+		boolean resolvedInputs = !sources.isEmpty();
 
 		// Build the command line
 		List<String> cmdList = new ArrayList<>();
@@ -93,21 +100,24 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		// Decoding threads and GPU decoding
 		setDecodingOptions(cmdList, configuration, false);
 
-		//don't decode stream if not needed
-		if (!needVideo) {
-			cmdList.add("-vn");
-		}
-		if (!needAudio) {
-			cmdList.add("-an");
-		}
-		if (!needSubtitle && !burnSubtitles) {
-			cmdList.add("-sn");
-		}
-		cmdList.add("-i");
-		if (params.getStdIn() != null) {
-			cmdList.add("pipe:");
+		if (resolvedInputs) {
+			for (VideoSource source : sources) {
+				// The cache sets the seek and output duration for the shared segment window.
+				addWebInput(cmdList, source, 0, 0);
+			}
 		} else {
-			cmdList.add(filename);
+			//don't decode stream if not needed
+			if (!needVideo) {
+				cmdList.add("-vn");
+			}
+			if (!needAudio) {
+				cmdList.add("-an");
+			}
+			if (!needSubtitle && !burnSubtitles) {
+				cmdList.add("-sn");
+			}
+			cmdList.add("-i");
+			cmdList.add(params.getStdIn() == null ? resource.getFileName() : "pipe:");
 		}
 
 		List<String> videoFilters = List.of();
@@ -125,7 +135,14 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			cmdList.add("-sn");
 		}
 
-		if (media.getAudioTracks().size() > 1) {
+		if (resolvedInputs) {
+			if (needVideo && !videoFilters.contains("-filter_complex")) {
+				cmdList.addAll(List.of("-map", "0:v:0"));
+			}
+			if (needAudio) {
+				cmdList.addAll(List.of("-map", sources.size() == 2 ? "1:a:0" : "0:a:0"));
+			}
+		} else if (media.getAudioTracks().size() > 1) {
 			if (needVideo && !videoFilters.contains("-filter_complex")) {
 				cmdList.add("-map");
 				cmdList.add("0:V");
@@ -143,8 +160,22 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		//setup video
 		if (needVideo) {
 			if (hlsConfiguration.video.resolutionWidth > 0) {
-				cmdList.add("-s:v");
-				cmdList.add(String.valueOf(hlsConfiguration.video.resolutionWidth) + "x" + String.valueOf(hlsConfiguration.video.resolutionHeight));
+				int width = hlsConfiguration.video.resolutionWidth;
+				int height = hlsConfiguration.video.resolutionHeight;
+				if (resolvedInputs) {
+					String scale = "scale=" + width + ":" + height +
+						":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+					int graph = cmdList.indexOf("-filter_complex");
+					if (graph >= 0) {
+						cmdList.set(graph + 1, cmdList.get(graph + 1) + "," + scale);
+					} else {
+						cmdList.addAll(List.of("-vf", scale));
+					}
+					String bitrate = String.valueOf(hlsConfiguration.video.maxVideoBitRate);
+					cmdList.addAll(List.of("-maxrate", bitrate, "-bufsize", bitrate));
+				} else {
+					cmdList.addAll(List.of("-s:v", width + "x" + height));
+				}
 			}
 			cmdList.add("-c:v");
 			if (!hlsConfiguration.video.videoCodec.startsWith("avc1.")) {

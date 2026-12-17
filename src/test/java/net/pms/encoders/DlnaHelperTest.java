@@ -109,7 +109,7 @@ class DlnaHelperTest {
 	}
 
 	private static void assertProfile(RealFile item, String profile) {
-		String features = DlnaHelper.getDlnaContentFeatures(item);
+		String features = DlnaHelper.getDlnaContentFeatures(item, renderer);
 		assertEquals("DLNA.ORG_PN=" + profile, features.split(";")[0]);
 	}
 }

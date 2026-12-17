@@ -16,12 +16,11 @@
  */
 package net.pms.network.mediaserver.jupnp.model.meta;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Map.Entry;
 import net.pms.renderers.ConnectedRenderers;
 import net.pms.renderers.Renderer;
+import net.pms.util.SortedHeaderMap;
 import org.jupnp.model.profile.RemoteClientInfo;
 
 public class UmsRemoteClientInfo extends RemoteClientInfo {
@@ -34,11 +33,17 @@ public class UmsRemoteClientInfo extends RemoteClientInfo {
 	}
 
 	public static Renderer toRenderer(RemoteClientInfo info) {
-		Map<String, String> headers = new HashMap<>();
+		return ConnectedRenderers.getRenderer(info.getRemoteAddress(), info.getRequestUserAgent(), getHeaders(info).entrySet());
+	}
+
+	public static SortedHeaderMap getHeaders(RemoteClientInfo info) {
+		SortedHeaderMap headers = new SortedHeaderMap();
 		for (Entry<String, List<String>> header : info.getRequestHeaders().entrySet()) {
-			headers.put(header.getKey(), header.getValue().get(0));
+			if (!header.getValue().isEmpty()) {
+				headers.put(header.getKey(), header.getValue().getFirst());
+			}
 		}
-		return ConnectedRenderers.getRenderer(info.getRemoteAddress(), info.getRequestUserAgent(), headers.entrySet());
+		return headers;
 	}
 
 }

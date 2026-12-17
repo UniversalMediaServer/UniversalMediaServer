@@ -45,8 +45,13 @@ class JakartaServletUpnpStreamTest {
 	}
 
 	@Test
-	void applicationEofIsNotMistakenForAJettyDisconnect() {
-		verify(new EOFException("Unexpected end of application data"), false, true);
+	void plainEofWhileReadingDoesNotAttemptAnErrorResponse() {
+		verify(new EOFException("Early EOF"), false, true);
+	}
+
+	@Test
+	void runtimeFailureStillReportsAnErrorAndReturns500() {
+		verify(new IllegalArgumentException("Invalid request"), false, true);
 	}
 
 	@Test
@@ -54,7 +59,7 @@ class JakartaServletUpnpStreamTest {
 		verify(new IOException("Failed to write response"), true, false);
 	}
 
-	private static void verify(IOException failure, boolean committed, boolean failReading) {
+	private static void verify(Exception failure, boolean committed, boolean failReading) {
 		Logger logger = (Logger) LoggerFactory.getLogger(JakartaServletUpnpStream.class);
 		Level oldLevel = logger.getLevel();
 		var events = new ListAppender<ILoggingEvent>();
@@ -66,7 +71,7 @@ class JakartaServletUpnpStreamTest {
 			assertDoesNotThrow(stream::run);
 			assertEquals(1, stream.completed);
 			assertEquals(List.of(failure), stream.failures);
-			if (failure instanceof EofException) {
+			if (failure instanceof EOFException) {
 				assertTrue(stream.statuses.isEmpty());
 				assertEquals(1, events.list.size());
 				assertEquals(Level.DEBUG, events.list.get(0).getLevel());
@@ -82,14 +87,14 @@ class JakartaServletUpnpStreamTest {
 	}
 
 	private static final class FailingStream extends JakartaServletUpnpStream {
-		private final IOException failure;
+		private final Exception failure;
 		private final boolean failReading;
 		private final HttpServletResponse response;
 		final List<Integer> statuses = new ArrayList<>();
 		final List<Throwable> failures = new ArrayList<>();
 		int completed;
 
-		FailingStream(IOException failure, boolean committed, boolean failReading) {
+		FailingStream(Exception failure, boolean committed, boolean failReading) {
 			super(null);
 			this.failure = failure;
 			this.failReading = failReading;
@@ -97,7 +102,10 @@ class JakartaServletUpnpStreamTest {
 				HttpServletResponse.class.getClassLoader(), new Class<?>[] {HttpServletResponse.class},
 				(proxy, method, args) -> switch (method.getName()) {
 					case "isCommitted" -> committed;
-					case "setStatus" -> { statuses.add((Integer) args[0]); yield null; }
+					case "setStatus" -> {
+						statuses.add((Integer) args[0]);
+						yield null;
+					}
 					default -> throw new AssertionError(method.getName());
 				});
 		}
@@ -105,7 +113,7 @@ class JakartaServletUpnpStreamTest {
 		@Override
 		protected StreamRequestMessage readRequestMessage() throws IOException {
 			if (failReading) {
-				throw failure;
+				throwFailure();
 			}
 			return new StreamRequestMessage(UpnpRequest.Method.GET, URI.create("/description.xml"));
 		}
@@ -117,22 +125,39 @@ class JakartaServletUpnpStreamTest {
 
 		@Override
 		protected void writeResponseMessage(StreamResponseMessage message) throws IOException {
-			throw failure;
+			throwFailure();
+		}
+
+		private void throwFailure() throws IOException {
+			if (failure instanceof IOException io) {
+				throw io;
+			}
+			throw (RuntimeException) failure;
 		}
 
 		@Override
-		protected void responseException(Throwable failure) { failures.add(failure); }
+		protected void responseException(Throwable failure) {
+			failures.add(failure);
+		}
 
 		@Override
-		protected Connection createConnection() { return null; }
+		protected Connection createConnection() {
+			return null;
+		}
 
 		@Override
-		protected HttpServletRequest getRequest() { return null; }
+		protected HttpServletRequest getRequest() {
+			return null;
+		}
 
 		@Override
-		protected HttpServletResponse getResponse() { return response; }
+		protected HttpServletResponse getResponse() {
+			return response;
+		}
 
 		@Override
-		protected void complete() { completed++; }
+		protected void complete() {
+			completed++;
+		}
 	}
 }
