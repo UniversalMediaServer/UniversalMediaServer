@@ -44,6 +44,7 @@ import net.pms.image.BufferedImageFilterChain;
 import net.pms.image.ImagesUtil;
 import net.pms.io.OutputParams;
 import net.pms.io.ProcessWrapper;
+import net.pms.io.SizeLimitInputStream;
 import net.pms.media.MediaInfo;
 import net.pms.media.MediaType;
 import net.pms.media.subtitle.MediaSubtitle;
@@ -61,7 +62,6 @@ import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
 import net.pms.util.ByteRange;
 import net.pms.util.FullyPlayed;
-import net.pms.util.Range;
 import net.pms.util.StringUtil;
 import net.pms.util.SubtitleUtils;
 import net.pms.util.TimeRange;
@@ -284,12 +284,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 	}
 
-	private static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
+	static void sendMediaResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
 		// Request to retrieve a file
 		if (resource instanceof StoreItem item) {
 			TimeRange timeseekrange = getTimeSeekRange(req.getHeader("timeseekrange.dlna.org"));
 			ByteRange range = getRange(req.getHeader("Range"), item.length());
-			int status = (range.getStart() != 0 || range.getEnd() != 0) ? 206 : 200;
+			int status = 200;
 			StartStopListener startStopListener = null;
 			InputStream inputStream = null;
 			long cLoverride = -2; // 0 and above are valid Content-Length values, -1 means omit
@@ -413,7 +413,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						if (contentFeatures != null) {
 							resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaImageContentFeatures(item, imageProfile, false));
 						}
-						if (inputStream != null && (range.getStart() > 0 || range.getEnd() > 0)) {
+						if (inputStream != null && range != null && range.getEnd() > 0) {
+							status = 206;
 							if (range.getStart() > 0) {
 								inputStream.skip(range.getStart());
 							}
@@ -446,21 +447,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				boolean ignoreTranscodeByteRangeRequests = renderer.ignoreTranscodeByteRangeRequests();
 
 				// Ignore ByteRangeRequests while media is transcoded
-				if (
-					!ignoreTranscodeByteRangeRequests ||
-					totalsize != StoreResource.TRANS_SIZE ||
-					(
-						ignoreTranscodeByteRangeRequests &&
-						range.getStart() == 0 &&
-						totalsize == StoreResource.TRANS_SIZE
-					)
-				) {
+				if (!ignoreTranscodeByteRangeRequests || totalsize != StoreResource.TRANS_SIZE || range == null || range.getStart() == 0) {
 					if (item.isTranscoded() && renderer.isTranscodeSeekByTimeExclusive() && ((timeseekrange.getStart() != null && timeseekrange.getStart() > 0) || (timeseekrange.getEnd() != null && timeseekrange.getEnd() > 0))) {
 						// ensure that we ignore any byte ranges from a renderer that is seek-by-time exclusive
-						range.setStart(0L);
-						range.setEnd(0L);
+						range = null;
 					}
-					inputStream = item.getInputStream(Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+					inputStream = item.getInputStream(range != null ? range : timeseekrange.createTimeRange());
 
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
@@ -554,38 +546,24 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						totalsize = -1;
 					}
 
-					long remaining = totalsize - range.getStart();
-					long requested = range.getEnd() - range.getStart();
-
-					if (requested != 0) {
-						// Determine the range (i.e. smaller of known or requested bytes)
-						long bytes = remaining > -1 ? remaining : inputStream.available();
-
-						if (requested > 0 && bytes > requested) {
-							bytes = requested + 1;
+					if (range != null) {
+						status = 206;
+						long remaining = totalsize - range.getStart();
+						long requested = range.getEnd() - range.getStart() + 1;
+						long bytes = Math.min(requested, remaining >= 0 ? remaining : inputStream.available());
+						// StoreItem.wrap only limits streams when the end is greater than the start.
+						if (requested == 1) {
+							inputStream = new SizeLimitInputStream(inputStream, requested);
 						}
-
-						// Calculate the corresponding highRange (this is usually redundant).
-						range.setEnd(range.getStart() + bytes - (bytes > 0 ? 1 : 0));
+						long end = range.getStart() + bytes - (bytes > 0 ? 1 : 0);
 
 						LOGGER.trace((chunked ? "Using chunked response. " : "") + "Sending " + bytes + " bytes.");
 
-						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + (range.getEnd() > -1 ? range.getEnd() : "*") + "/" + (totalsize > -1 ? totalsize : "*"));
-
-						// Content-Length refers to the current chunk size here, though in chunked
-						// mode if the request is open-ended and totalsize is unknown we omit it.
-						if (chunked && requested < 0 && totalsize < 0) {
-							cLoverride = -1;
-						} else {
-							cLoverride = bytes;
-						}
+						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + end + "/" + (totalsize > -1 ? totalsize : "*"));
+						cLoverride = bytes;
 					} else {
-						// Content-Length refers to the total remaining size of the stream here.
-						cLoverride = remaining;
+						cLoverride = totalsize;
 					}
-
-					// Calculate the corresponding highRange (this is usually redundant).
-					range.setEnd(range.getStart() + cLoverride - (cLoverride > 0 ? 1 : 0));
 
 					if (contentFeatures != null) {
 						resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaContentFeatures(item));
@@ -613,7 +591,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				resp.setHeader("X-Seek-Range", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 			}
 
-			sendResponse(req, resp, renderer, status, inputStream, cLoverride, (range.getStart() != MediaInfo.ENDFILE_POS), startStopListener);
+			sendResponse(req, resp, renderer, status, inputStream, cLoverride, range == null || range.getStart() != MediaInfo.ENDFILE_POS, startStopListener);
 		} else {
 			respondBadRequest(req, resp);
 		}
@@ -621,11 +599,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 
 	private static ByteRange getRange(String rangeStr, long streamLength) {
 		List<ByteRange> ranges = parseRanges(rangeStr, streamLength);
-		if (ranges.isEmpty()) {
-			return new ByteRange(0L, 0L);
-		} else {
-			return ranges.get(0);
-		}
+		return ranges.isEmpty() ? null : ranges.get(0);
 	}
 
 	private static List<ByteRange> parseRanges(String rangesStr, long streamLength) {
@@ -759,7 +733,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		int status = 200;
 		if (inputStream != null) {
 			ByteRange range = getRange(req.getHeader("Range"), inputStream.available());
-			if (range.getStart() > 0 || range.getEnd() > 0) {
+			if (range != null && range.getEnd() > 0) {
 				if (range.getStart() > 0) {
 					inputStream.skip(range.getStart());
 				}
@@ -816,7 +790,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 							}
 							LOGGER.trace("Loading external subtitles file: {}", sub.getName());
 							ByteRange range = getRange(req.getHeader("Range"), inputStream.available());
-							if (range.getStart() != 0 || range.getEnd() != 0) {
+							if (range != null && range.getEnd() > 0) {
 								status = 206;
 							}
 						} catch (IOException ioe) {
