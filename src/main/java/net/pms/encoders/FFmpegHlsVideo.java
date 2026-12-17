@@ -26,6 +26,7 @@ import net.pms.io.ProcessWrapper;
 import net.pms.media.MediaInfo;
 import net.pms.media.MediaLang;
 import net.pms.network.HTTPResource;
+import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.store.StoreItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,16 +48,25 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 	}
 
 	@Override
-	public synchronized ProcessWrapper launchTranscode(
+	public ProcessWrapper launchTranscode(
 			StoreItem resource,
 			MediaInfo media,
 			OutputParams params
 	) throws IOException {
-		List<String> command = buildCommand(resource, media, params);
+		return launchTranscode(resource, media, params, List.of());
+	}
+
+	synchronized ProcessWrapper launchTranscode(StoreItem resource, MediaInfo media, OutputParams params,
+		List<VideoSource> sources) throws IOException {
+		List<String> command = buildCommand(resource, media, params, sources);
 		return command == null ? null : runHlsTranscodeProcess(params, command);
 	}
 
 	List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams params) throws IOException {
+		return buildCommand(resource, media, params, List.of());
+	}
+
+	List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams params, List<VideoSource> sources) throws IOException {
 		if (!params.isHlsConfigured()) {
 			LOGGER.error("No Hls configuration to transcode.");
 			return null;
@@ -70,7 +80,7 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		boolean needVideo = hlsConfiguration.video.resolutionWidth > -1;
 		boolean needAudio = hlsConfiguration.audioStream > -1;
 		boolean needSubtitle = hlsConfiguration.subtitle > -1;
-		String filename = resource.getFileName();
+		boolean resolvedInputs = !sources.isEmpty();
 
 		// Build the command line
 		List<String> cmdList = new ArrayList<>();
@@ -90,31 +100,33 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		// Decoding threads and GPU decoding
 		setDecodingOptions(cmdList, configuration, false);
 
-		if (params.getTimeSeek() > 0) {
-			cmdList.add("-ss");
-			cmdList.add("" + (int) params.getTimeSeek());
-		}
-
-		if (params.getTimeEnd() > 0 && !needSubtitle) {
-			cmdList.add("-t");
-			cmdList.add(String.valueOf(params.getTimeEnd() - params.getTimeSeek()));
-		}
-
-		//don't decode stream if not needed
-		if (!needVideo) {
-			cmdList.add("-vn");
-		}
-		if (!needAudio) {
-			cmdList.add("-an");
-		}
-		if (!needSubtitle && !(needVideo && HlsHelper.hasExplicitTrackSelection(resource))) {
-			cmdList.add("-sn");
-		}
-		cmdList.add("-i");
-		if (params.getStdIn() != null) {
-			cmdList.add("pipe:");
+		if (resolvedInputs) {
+			for (VideoSource source : sources) {
+				addWebInput(cmdList, source, params.getTimeSeek(), params.getTimeEnd() - params.getTimeSeek());
+			}
 		} else {
-			cmdList.add(filename);
+			if (params.getTimeSeek() > 0) {
+				cmdList.add("-ss");
+				cmdList.add("" + (int) params.getTimeSeek());
+			}
+
+			if (params.getTimeEnd() > 0 && !needSubtitle) {
+				cmdList.add("-t");
+				cmdList.add(String.valueOf(params.getTimeEnd() - params.getTimeSeek()));
+			}
+
+			//don't decode stream if not needed
+			if (!needVideo) {
+				cmdList.add("-vn");
+			}
+			if (!needAudio) {
+				cmdList.add("-an");
+			}
+			if (!needSubtitle && !(needVideo && HlsHelper.hasExplicitTrackSelection(resource))) {
+				cmdList.add("-sn");
+			}
+			cmdList.add("-i");
+			cmdList.add(params.getStdIn() == null ? resource.getFileName() : "pipe:");
 		}
 
 		List<String> videoFilters = List.of();
@@ -137,7 +149,14 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			cmdList.add("-sn");
 		}
 
-		if (media.getAudioTracks().size() > 1) {
+		if (resolvedInputs) {
+			if (needVideo) {
+				cmdList.addAll(List.of("-map", "0:v:0"));
+			}
+			if (needAudio) {
+				cmdList.addAll(List.of("-map", sources.size() == 2 ? "1:a:0" : "0:a:0"));
+			}
+		} else if (media.getAudioTracks().size() > 1) {
 			if (needVideo && !videoFilters.contains("-filter_complex")) {
 				cmdList.add("-map");
 				cmdList.add("0:V");
@@ -154,8 +173,16 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		//setup video
 		if (needVideo) {
 			if (hlsConfiguration.video.resolutionWidth > 0) {
-				cmdList.add("-s:v");
-				cmdList.add(String.valueOf(hlsConfiguration.video.resolutionWidth) + "x" + String.valueOf(hlsConfiguration.video.resolutionHeight));
+				int width = hlsConfiguration.video.resolutionWidth;
+				int height = hlsConfiguration.video.resolutionHeight;
+				if (resolvedInputs) {
+					cmdList.addAll(List.of("-vf", "scale=" + width + ":" + height +
+						":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,setsar=1"));
+					String bitrate = String.valueOf(hlsConfiguration.video.maxVideoBitRate);
+					cmdList.addAll(List.of("-maxrate", bitrate, "-bufsize", bitrate));
+				} else {
+					cmdList.addAll(List.of("-s:v", width + "x" + height));
+				}
 			}
 			cmdList.add("-c:v");
 			if (!hlsConfiguration.video.videoCodec.startsWith("avc1.")) {

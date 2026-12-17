@@ -80,7 +80,7 @@ public class MediaServerRequest {
 			};
 			uuid = requestData[1];
 			resourceId = URLDecoder.decode(requestData[2], StandardCharsets.UTF_8);
-			optionalPath = requestData[3];
+			optionalPath = requestData.length == 4 ? requestData[3] : "";
 		}
 	}
 
