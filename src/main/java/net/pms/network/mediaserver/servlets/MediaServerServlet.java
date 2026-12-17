@@ -455,6 +455,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 
 				long totalsize = itemLength;
 				boolean boundedTranscodeRange = totalsize == StoreResource.TRANS_SIZE && requestedRange != null && range.getEnd() < totalsize - 1;
+				boolean singleByteFileRange = requestedRange != null &&
+					totalsize > 0 &&
+					totalsize != StoreResource.TRANS_SIZE &&
+					range.getStart().equals(range.getEnd()) &&
+					!item.isTranscoded() &&
+					!item.isResume();
 				boolean ignoreTranscodeByteRangeRequests = renderer.ignoreTranscodeByteRangeRequests();
 
 				// Ignore ByteRangeRequests while media is transcoded
@@ -474,7 +480,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						boundedTranscodeRange = false;
 						status = 200;
 					}
-					inputStream = item.getInputStream(Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+					// An explicit 0-0 range must not be interpreted as a time range.
+					inputStream = item.getInputStream(singleByteFileRange ? range : Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
 
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
@@ -571,11 +578,11 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					long remaining = totalsize - range.getStart();
 					long requested = range.getEnd() - range.getStart();
 
-					if (boundedTranscodeRange) {
-						// Limit the body as well as the headers when a renderer probes part of a live transcode.
+					if (boundedTranscodeRange || singleByteFileRange) {
+						// Bound live transcode probes and single-byte file ranges (StoreItem.wrap requires end > start).
 						cLoverride = requested + 1;
 						inputStream = new SizeLimitInputStream(inputStream, cLoverride);
-						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + range.getEnd() + "/*");
+						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + range.getEnd() + "/" + (boundedTranscodeRange ? "*" : totalsize));
 						status = 206;
 					} else if (requested != 0) {
 						// Determine the range (i.e. smaller of known or requested bytes)
