@@ -269,6 +269,9 @@ public class UmsConfiguration extends BaseConfiguration {
 	private static final String KEY_CODE_THUMBS = "code_show_thumbs_no_code";
 	private static final String KEY_CODE_TMO = "code_valid_timeout";
 	private static final String KEY_CODE_USE = "code_enable";
+	private static final String KEY_DATABASE_BACKUP_ENABLED = "database_backup_enabled";
+	private static final String KEY_DATABASE_BACKUP_INTERVAL_HOURS = "database_backup_interval_hours";
+	private static final int DEFAULT_DATABASE_BACKUP_INTERVAL_HOURS = 24;
 	private static final String KEY_DATABASE_MEDIA_CACHE_SIZE_KB = "database_media_cache_size";
 	private static final String KEY_DATABASE_MEDIA_USE_CACHE_SOFT = "database_media_use_cache_soft";
 	private static final String KEY_DATABASE_MEDIA_USE_MEMORY_INDEXES = "database_media_use_memory_indexes";
@@ -5203,6 +5206,21 @@ public class UmsConfiguration extends BaseConfiguration {
 	 */
 	public int getDatabaseMediaCacheSize() {
 		return getInt(KEY_DATABASE_MEDIA_CACHE_SIZE_KB, -1);
+	}
+
+	/**
+	 * Returns whether automatic media database backups are enabled.
+	 */
+	public boolean isDatabaseBackupEnabled() {
+		return getBoolean(KEY_DATABASE_BACKUP_ENABLED, true);
+	}
+
+	/**
+	 * Returns the minimum number of hours between automatic playback status backups.
+	 */
+	public int getDatabaseBackupIntervalHours() {
+		int hours = getInt(KEY_DATABASE_BACKUP_INTERVAL_HOURS, DEFAULT_DATABASE_BACKUP_INTERVAL_HOURS);
+		return hours > 0 ? hours : DEFAULT_DATABASE_BACKUP_INTERVAL_HOURS;
 	}
 
 	/**

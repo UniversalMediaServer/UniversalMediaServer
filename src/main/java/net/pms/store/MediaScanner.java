@@ -22,6 +22,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -40,6 +41,7 @@ import net.pms.configuration.sharedcontent.SharedContentConfiguration;
 import net.pms.configuration.sharedcontent.SharedContentListener;
 import net.pms.configuration.sharedcontent.VirtualFolderContent;
 import net.pms.database.MediaDatabase;
+import net.pms.database.MediaDatabaseRecovery;
 import net.pms.database.MediaTableFiles;
 import net.pms.formats.Format;
 import net.pms.formats.FormatFactory;
@@ -122,7 +124,7 @@ public class MediaScanner implements SharedContentListener {
 	@GuardedBy("DEFAULT_FOLDERS_LOCK")
 	private static List<String> defaultFolders = null;
 	private static Thread scannerThread;
-	private static boolean running;
+	private static volatile boolean running;
 	private Set<Path> scanFolders;
 
 	private MediaScanner() {
@@ -210,7 +212,7 @@ public class MediaScanner implements SharedContentListener {
 		SharedContentConfiguration.addListener(INSTANCE);
 	}
 
-	private static void startScan() {
+	private static boolean startScan() {
 		if (running) {
 			throw new IllegalStateException("Can't scan when scan in progress");
 		}
@@ -218,35 +220,37 @@ public class MediaScanner implements SharedContentListener {
 		reset();
 		GuiManager.setMediaScanStatus(true);
 
-		setSharedContent();
-
-		LOGGER.debug("Starting media scanner");
-		if (running) {
-			Connection connection = null;
-			try {
-				connection = MediaDatabase.getConnectionIfAvailable();
-				if (connection != null) {
-					scan(RENDERER.getMediaStore());
-					try {
-						MediaStore.awaitPendingResources();
-					} catch (InterruptedException ex) {
-						running = false;
-						Thread.currentThread().interrupt();
-					}
-					// Running might have been set false during scan
-					if (running) {
-						MediaTableFiles.cleanup(connection);
-						resolvePlaylists(connection);
-					}
-				}
-			} finally {
-				MediaDatabase.close(connection);
+		try {
+			setSharedContent();
+			LOGGER.debug("Starting media scanner");
+			if (!running) {
+				return false;
 			}
+			try (Connection connection = MediaDatabase.getConnectionIfAvailable()) {
+				if (connection == null) {
+					return false;
+				}
+				scan(RENDERER.getMediaStore());
+				MediaStore.awaitPendingResources();
+				if (!running) {
+					return false;
+				}
+				MediaTableFiles.cleanup(connection);
+				resolvePlaylists(connection);
+				return running;
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		} catch (SQLException e) {
+			LOGGER.warn("Could not complete the media scan", e);
+			return false;
+		} finally {
 			setRunning(false);
+			reset();
+			GuiManager.setMediaScanStatus(false);
+			GuiManager.setStatusLine(null);
 		}
-		reset();
-		GuiManager.setMediaScanStatus(false);
-		GuiManager.setStatusLine(null);
 	}
 
 	/**
@@ -369,11 +373,15 @@ public class MediaScanner implements SharedContentListener {
 						long start = System.currentTimeMillis();
 						try {
 							SCANNER_LOCK.lock();
-							startScan();
+							if (!startScan()) {
+								LOGGER.info("Media scan did not complete");
+								return;
+							}
+							LOGGER.info("Media scan completed in {} seconds", ((System.currentTimeMillis() - start) / 1000));
+							MediaDatabaseRecovery.restoreAfterScan();
 						} finally {
 							SCANNER_LOCK.unlock();
 						}
-						LOGGER.info("Media scan completed in {} seconds", ((System.currentTimeMillis() - start) / 1000));
 						LOGGER.info("Database analyze started");
 						start = System.currentTimeMillis();
 						MediaDatabase.analyzeDb();

@@ -32,6 +32,7 @@ import net.pms.configuration.UmsConfiguration;
 import net.pms.gui.GuiManager;
 import net.pms.util.UMSUtils;
 import org.apache.commons.io.FileUtils;
+import org.h2.api.ErrorCode;
 import org.h2.engine.Constants;
 import org.h2.tools.ConvertTraceFile;
 import org.h2.tools.Upgrade;
@@ -189,6 +190,17 @@ public class DatabaseEmbedded {
 		String dbDir = getDbDir();
 		final File dbFile = new File(dbDir + File.separator + dbName + ".data.db");
 		final File dbDirectory = new File(dbDir);
+		if (MediaDatabase.DATABASE_NAME.equals(dbName) && se.getErrorCode() == ErrorCode.FILE_CORRUPTED_1) {
+			try {
+				var recovery = MediaDatabaseRecovery.quarantine(dbDirectory.toPath(), MediaDatabaseRecovery.backupDirectory());
+				LOGGER.warn("Preserved the damaged media database at {}. Its backups will be restored after the next full scan.", recovery, se);
+				return true;
+			} catch (IOException e) {
+				LOGGER.error("Could not preserve the damaged media database in {}", dbDir, e);
+				Database.showMessageDialog("TheLocalCacheCouldNotStarted", null);
+				return false;
+			}
+		}
 		if (se.getErrorCode() == 90048 && se.getMessage().contains("Unsupported database file version") && se.getCause() != null && se.getCause().getMessage() != null) {
 			String cause = se.getCause().getMessage();
 			if (cause.contains("is smaller than the supported format")) {
