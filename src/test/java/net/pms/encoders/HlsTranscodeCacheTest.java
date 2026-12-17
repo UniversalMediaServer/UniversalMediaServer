@@ -19,10 +19,13 @@ import net.pms.io.OutputParams;
 import net.pms.media.MediaInfo;
 import net.pms.renderers.Renderer;
 import net.pms.store.item.RealFile;
+import net.pms.util.ProcessUtil;
+import net.pms.util.ProgramExecutableType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class HlsTranscodeCacheTest {
 	@TempDir
@@ -117,6 +120,37 @@ class HlsTranscodeCacheTest {
 		var args = Files.readAllLines(temp.resolve("arguments"));
 		assertEquals("scale=640:360,trim=start=48.0", args.get(args.indexOf("-vf") + 1));
 		assertEquals(args.indexOf("-vf"), args.lastIndexOf("-vf"));
+	}
+
+	@Test
+	void servesTheFinalSegmentAtFractionalFrameRates() throws IOException {
+		assertFinalSegment(1080, 3);
+	}
+
+	@Test
+	void servesTheFinalSegmentAtFractionalFrameRatesAfterSeeking() throws IOException {
+		assertFinalSegment(2519, 7);
+	}
+
+	private void assertFinalSegment(int frameCount, int lastSegment) throws IOException {
+		var paths = config.getFFmpegPaths();
+		Path ffmpeg = paths.getDefaultPath();
+		if (ffmpeg == null || !Files.isExecutable(ffmpeg)) {
+			ffmpeg = paths.getPath(ProgramExecutableType.INSTALLED);
+		}
+		assumeTrue(ffmpeg != null && Files.isExecutable(ffmpeg), "FFmpeg is required for segment encoding");
+		Path input = temp.resolve("fractional-frame-rate.mp4");
+		String log = ProcessUtil.runWithTimeout(15000, ffmpeg.toString(), "-v", "error", "-nostdin",
+			"-f", "lavfi", "-i", "testsrc2=size=160x90:rate=60000/1001", "-frames:v", Integer.toString(frameCount),
+			"-c:v", "libx264", "-preset", "fast", "-g", "240", "-threads", "2", input.toString());
+		assertTrue(Files.isRegularFile(input) && Files.size(input) > 0, log);
+		item.getMediaInfo().setDuration(frameCount * 1001.0 / 60000);
+		command = List.of(ffmpeg.toString(), "-v", "error", "-i", input.toString(), "-an", "-copyts", "-start_at_zero",
+			"-c:v", "libx264", "-preset", "superfast", "-threads", "2");
+
+		try (InputStream stream = open(lastSegment)) {
+			assertEquals(0x47, stream.read());
+		}
 	}
 
 	@Test

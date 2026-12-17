@@ -214,7 +214,8 @@ final class HlsTranscodeCache {
 					args.addAll(List.of("-bsf:a", "noise=drop='lt(pts*tb," + first + ")+gte(pts*tb," + profile.end + ")'"));
 				}
 				if (!args.contains("-vn")) {
-					args.addAll(List.of("-force_key_frames", "expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+" + SECONDS + "))"));
+					// Use the same batch-relative schedule as the segment muxer so frame rounding cannot accumulate.
+					args.addAll(List.of("-force_key_frames", "expr:gte(t,n_forced*" + SECONDS + ")"));
 				}
 				// Explicit cut points keep the final audio encoder padding in the last segment.
 				args.addAll(List.of("-f", "segment", "-segment_format", "mpegts", "-avoid_negative_ts", "disabled",
