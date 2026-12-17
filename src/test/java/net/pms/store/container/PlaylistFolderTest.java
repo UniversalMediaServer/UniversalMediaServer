@@ -7,15 +7,23 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -85,6 +93,62 @@ public class PlaylistFolderTest {
 				assertTrue(false, "Failed to get thumbnail input stream for child: " + child.getName());
 			}
 		});
+	}
+
+	@Test
+	public void testSyncResolvePublishesReadyWebEntriesBeforeTheSlowEntries(@TempDir Path directory) throws Exception {
+		CountDownLatch requests = new CountDownLatch(2);
+		CountDownLatch ready = new CountDownLatch(1);
+		CountDownLatch slow = new CountDownLatch(1);
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			server.setExecutor(executor);
+			server.createContext("/ready", exchange -> servePlaylistImage(exchange, requests, ready));
+			server.createContext("/slow", exchange -> servePlaylistImage(exchange, requests, slow));
+			server.start();
+			String base = "http://127.0.0.1:" + server.getAddress().getPort();
+			Path file = Files.writeString(directory.resolve("web.m3u8"), "#EXTM3U\n#EXTINF:-1,Ready\n" + base + "/ready\n"
+				+ "#EXTINF:-1,Slow\n" + base + "/slow\n");
+			PlaylistFolder playlist = playlistOf(file);
+			var resolution = executor.submit(playlist::syncResolve);
+			try {
+				assertTrue(requests.await(5, TimeUnit.SECONDS));
+				ready.countDown();
+				resolution.get(6, TimeUnit.SECONDS);
+				assertEquals(List.of("Ready"), playlist.getChildren().stream().map(StoreResource::getName).toList());
+				assertNotNull(MediaTableFiles.getFileId(base + "/ready"));
+				assertNull(MediaTableFiles.getFileId(base + "/slow"));
+
+				slow.countDown();
+				assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+					while (MediaTableFiles.getFileId(base + "/slow") == null) {
+						Thread.sleep(10);
+					}
+				});
+				synchronized (playlist) {
+					assertEquals(List.of("Ready", "Slow"), playlist.getChildren().stream().map(StoreResource::getName).toList());
+				}
+			} finally {
+				ready.countDown();
+				slow.countDown();
+				resolution.cancel(true);
+				server.stop(0);
+			}
+		}
+	}
+
+	private static void servePlaylistImage(HttpExchange exchange, CountDownLatch requests, CountDownLatch release) throws IOException {
+		try (exchange) {
+			requests.countDown();
+			if (release.await(10, TimeUnit.SECONDS)) {
+				exchange.getResponseHeaders().set("Content-Type", "image/png");
+				exchange.sendResponseHeaders(200, -1);
+			} else {
+				exchange.sendResponseHeaders(504, -1);
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	@Test
