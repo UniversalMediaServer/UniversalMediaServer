@@ -26,6 +26,8 @@ import net.pms.renderers.Renderer;
 import net.pms.store.item.RealFile;
 import net.pms.util.ProcessUtil;
 import net.pms.util.ProgramExecutableType;
+import net.pms.util.TimeRange;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -72,6 +74,32 @@ class HlsTranscodeCacheTest {
 		return open(segment, "LD_NONE", List.of());
 	}
 
+	@AfterEach
+	void stopRemainingWorkers() throws Exception {
+		var expire = HlsTranscodeCache.class.getDeclaredMethod("expire", boolean.class);
+		expire.setAccessible(true);
+		expire.invoke(null, true);
+	}
+
+	private void pauseAt(double start, int videoReady, int audioReady) throws IOException {
+		Files.writeString(temp.resolve("pause-" + start), videoReady + "," + audioReady);
+	}
+
+	private ProcessHandle pausedWorker(double start) throws Exception {
+		Path marker = temp.resolve("paused-" + start + ".pid");
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (!Files.exists(marker) && System.nanoTime() < deadline) {
+			Thread.sleep(10);
+		}
+		assertTrue(Files.exists(marker), "Worker did not reach its controlled pause");
+		return ProcessHandle.of(Long.parseLong(Files.readString(marker))).orElseThrow();
+	}
+
+	private void assertStopped(ProcessHandle worker) throws Exception {
+		worker.onExit().get(10, TimeUnit.SECONDS);
+		assertFalse(worker.isAlive());
+	}
+
 	private InputStream open(int segment, String rendition, List<String> options) throws IOException {
 		var params = new OutputParams(config);
 		params.setMediaRenderer(renderer);
@@ -116,8 +144,8 @@ class HlsTranscodeCacheTest {
 	@Test
 	void sharesAWorkerAcrossConcurrentRequestsAndSeeks() throws Exception {
 		var pool = Executors.newFixedThreadPool(3);
-		try {
-			List<Callable<String>> requests = List.of(() -> read(2), () -> read(0), () -> read(2));
+		try (var first = open(2); var second = open(0); var third = open(2)) {
+			List<Callable<String>> requests = List.of(() -> contents(first), () -> contents(second), () -> contents(third));
 			var results = pool.invokeAll(requests);
 			assertEquals("12.0", results.get(0).get());
 			assertEquals("0.0", results.get(1).get());
@@ -129,7 +157,8 @@ class HlsTranscodeCacheTest {
 		assertEquals("54.0", read(9));
 		assertEquals("48.0", read(8));
 		assertEquals("6.0", read(1));
-		assertEquals(List.of("0.0", "48.0"), Files.readAllLines(temp.resolve("starts")));
+		assertEquals("54.0", read(9));
+		assertEquals(List.of("0.0", "54.0", "48.0"), Files.readAllLines(temp.resolve("starts")));
 	}
 
 	@Test
@@ -137,7 +166,7 @@ class HlsTranscodeCacheTest {
 		Files.createFile(temp.resolve("fail-once"));
 		assertThrows(IOException.class, () -> read(1));
 		assertEquals("6.0", read(1));
-		assertEquals(List.of("0.0", "0.0"), Files.readAllLines(temp.resolve("starts")));
+		assertEquals(List.of("6.0", "6.0"), Files.readAllLines(temp.resolve("starts")));
 	}
 
 	@Test
@@ -146,7 +175,7 @@ class HlsTranscodeCacheTest {
 		assertEquals("54.0", read(9));
 		var args = Files.readAllLines(temp.resolve("arguments"));
 		assertFalse(args.contains("-ss"));
-		assertEquals("trim=start=48.0", args.get(args.indexOf("-vf") + 1));
+		assertEquals("trim=start=54.0", args.get(args.indexOf("-vf") + 1));
 	}
 
 	@Test
@@ -156,7 +185,7 @@ class HlsTranscodeCacheTest {
 		command.addAll(List.of("-vf", "scale=640:360"));
 		assertEquals("54.0", read(9));
 		var args = Files.readAllLines(temp.resolve("arguments"));
-		assertEquals("scale=640:360,trim=start=48.0", args.get(args.indexOf("-vf") + 1));
+		assertEquals("scale=640:360,trim=start=54.0", args.get(args.indexOf("-vf") + 1));
 		assertEquals(args.indexOf("-vf"), args.lastIndexOf("-vf"));
 	}
 
@@ -273,6 +302,71 @@ class HlsTranscodeCacheTest {
 	}
 
 	@Test
+	void startsAFullSharedWindowAtTheMissingSegmentAndReusesFollowingSegments() throws Exception {
+		item.getMediaInfo().setDuration(90.0);
+		assertEquals(List.of("video:0.0", "audio:0.0"), readTogether(
+			open(0, "LD_NONE", VIDEO), open(0, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("video:42.0", "audio:42.0"), readTogether(
+			open(7, "LD_NONE", VIDEO), open(7, "NONE_AAC-LC_1", AUDIO)));
+		var args = Files.readAllLines(temp.resolve("arguments"));
+		assertEquals("42.0", args.get(args.indexOf("-ss") + 1));
+		assertEquals(1, args.stream().filter("-i"::equals).count());
+		assertEquals(2, args.stream().filter("66.0"::equals).count());
+		assertEquals(2, args.stream().filter("6.0,12.0,18.0"::equals).count());
+		assertEquals("audio:48.0", contents(open(8, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals("video:60.0", contents(open(10, "LD_NONE", VIDEO)));
+		assertEquals(List.of("0.0", "42.0"), Files.readAllLines(temp.resolve("starts")));
+		assertEquals(List.of("video:66.0", "audio:66.0"), readTogether(
+			open(11, "LD_NONE", VIDEO), open(11, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "42.0", "66.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void boundsAShiftedWindowAtTheMediaEnd() throws Exception {
+		assertEquals(List.of("audio:42.0", "video:42.0"), readTogether(
+			open(7, "NONE_AAC-LC_1", AUDIO), open(7, "LD_NONE", VIDEO)));
+		assertEquals("video:54.0", contents(open(9, "LD_NONE", VIDEO)));
+		var args = Files.readAllLines(temp.resolve("arguments"));
+		assertEquals(2, args.stream().filter("55.375"::equals).count());
+		assertEquals(2, args.stream().filter("6.0,12.0"::equals).count());
+		assertEquals(List.of("42.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void backwardSeekStartsANewWindowWithoutRestartingOverlappingCachedOutputs() throws Exception {
+		item.getMediaInfo().setDuration(90.0);
+		assertEquals("video:42.0", contents(open(7, "LD_NONE", VIDEO)));
+		assertEquals("video:30.0", contents(open(5, "LD_NONE", VIDEO)));
+		assertEquals("video:42.0", contents(open(7, "LD_NONE", VIDEO)));
+		assertEquals("video:54.0", contents(open(9, "LD_NONE", VIDEO)));
+		assertEquals(List.of("42.0", "30.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void movingAPendingWindowBackwardsNeverDropsAnAlreadyRequestedSegment() throws Exception {
+		item.getMediaInfo().setDuration(90.0);
+		try (var first = open(5); var last = open(8); var earlier = open(4)) {
+			assertEquals("30.0", contents(first));
+			assertEquals("48.0", contents(last));
+			assertEquals("24.0", contents(earlier));
+		}
+		assertEquals(List.of("30.0", "24.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void keepsClipBoundsSeparateWhenReusingShiftedWindows() throws Exception {
+		assertEquals("42.0", read(7));
+		item.setSplitRange(new TimeRange(30.0, 51.0));
+		assertEquals("42.0", read(7));
+		var args = Files.readAllLines(temp.resolve("arguments"));
+		assertEquals("51.0", args.get(args.indexOf("-to") + 1));
+		item.setSplitRange(new TimeRange(36.0, 51.0));
+		assertEquals("42.0", read(7));
+		assertThrows(IOException.class, () -> open(5));
+		assertEquals(List.of("42.0", "42.0", "42.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
 	void sharesOutOfOrderRequestsWithinASeekWindow() throws Exception {
 		assertEquals(List.of("video:30.0", "audio:24.0"), readTogether(
 			open(5, "LD_NONE", VIDEO), open(4, "NONE_AAC-LC_1", AUDIO)));
@@ -348,6 +442,168 @@ class HlsTranscodeCacheTest {
 		assertEquals(1, Files.readAllLines(temp.resolve("starts")).size());
 	}
 
+	@Test
+	void seekStopsIdleSharedWorkerAndKeepsOnlyClosedSegments() throws Exception {
+		pauseAt(0, 1, 1);
+		assertEquals(List.of("video:0.0", "audio:0.0"), readTogether(
+			open(0, "LD_NONE", VIDEO), open(0, "NONE_AAC-LC_1", AUDIO)));
+		ProcessHandle previous = pausedWorker(0);
+		assertEquals(List.of("video:42.0", "audio:42.0"), readTogether(
+			open(7, "LD_NONE", VIDEO), open(7, "NONE_AAC-LC_1", AUDIO)));
+		assertStopped(previous);
+		assertEquals(List.of("video:0.0", "audio:0.0"), readTogether(
+			open(0, "LD_NONE", VIDEO), open(0, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "42.0"), Files.readAllLines(temp.resolve("starts")));
+		assertEquals(List.of("video:6.0", "audio:6.0"), readTogether(
+			open(1, "LD_NONE", VIDEO), open(1, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "42.0", "6.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void seekWaitsForBothAnOpenFileAndAnUnreadStreamBeforeStopping() throws Exception {
+		pauseAt(0, 1, 1);
+		try (var video = open(0, "LD_NONE", VIDEO); var audio = open(0, "NONE_AAC-LC_1", AUDIO)) {
+			assertEquals('v', video.read());
+			ProcessHandle previous = pausedWorker(0);
+			assertEquals(List.of("video:42.0", "audio:42.0"), readTogether(
+				open(7, "LD_NONE", VIDEO), open(7, "NONE_AAC-LC_1", AUDIO)));
+			assertTrue(previous.isAlive());
+			assertEquals("ideo:0.0", contents(video));
+			assertTrue(previous.isAlive(), "The unread audio stream still owns the worker");
+			assertEquals("audio:0.0", contents(audio));
+			assertStopped(previous);
+		}
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		assertEquals(List.of("0.0", "42.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void seekDoesNotInterruptAReaderWaitingForAnUnfinishedSegment() throws Exception {
+		pauseAt(0, 1, 1);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		ProcessHandle previous = pausedWorker(0);
+		try (var pending = open(1, "LD_NONE", VIDEO); var pool = Executors.newSingleThreadExecutor()) {
+			var read = pool.submit(() -> contents(pending));
+			assertEquals("video:42.0", contents(open(7, "LD_NONE", VIDEO)));
+			assertTrue(previous.isAlive());
+			assertFalse(read.isDone());
+			Files.createFile(temp.resolve("continue-0.0"));
+			assertEquals("video:6.0", read.get(10, TimeUnit.SECONDS));
+			assertStopped(previous);
+		}
+	}
+
+	@Test
+	void cancelledUnreadSeekDoesNotStopPrefetch() throws Exception {
+		pauseAt(0, 1, 1);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		ProcessHandle previous = pausedWorker(0);
+		try (var unread = open(7, "LD_NONE", VIDEO)) {
+			assertEquals(0, unread.available());
+		}
+		assertTrue(previous.isAlive());
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		assertEquals(List.of("0.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void stoppedWorkerTracksVideoAndAudioReadinessSeparately() throws Exception {
+		pauseAt(0, 1, 0);
+		try (var audio = open(0, "NONE_AAC-LC_1", AUDIO); var video = open(0, "LD_NONE", VIDEO)) {
+			assertEquals(0, audio.available());
+			assertEquals("video:0.0", contents(video));
+		}
+		ProcessHandle previous = pausedWorker(0);
+		assertEquals("video:42.0", contents(open(7, "LD_NONE", VIDEO)));
+		assertStopped(previous);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		assertEquals(List.of("0.0", "42.0"), Files.readAllLines(temp.resolve("starts")));
+		Files.delete(temp.resolve("pause-0.0"));
+		assertEquals("audio:0.0", contents(open(0, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "42.0", "0.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void stoppedWorkerNeverServesItsUnfinishedFinalSegment() throws Exception {
+		pauseAt(48, 1, 1);
+		assertEquals("video:48.0", contents(open(8, "LD_NONE", VIDEO)));
+		ProcessHandle previous = pausedWorker(48);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		assertStopped(previous);
+		assertEquals("video:48.0", contents(open(8, "LD_NONE", VIDEO)));
+		assertEquals("video:54.0", contents(open(9, "LD_NONE", VIDEO)));
+		assertEquals(List.of("48.0", "0.0", "54.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
+	@Test
+	void seekLeavesOtherRenderersRunning() throws Exception {
+		assertOtherProfileKeepsRunning("renderer");
+	}
+
+	@Test
+	void seekLeavesOtherResourcesRunning() throws Exception {
+		assertOtherProfileKeepsRunning("resource");
+	}
+
+	@Test
+	void seekLeavesDifferentInputOptionsRunning() throws Exception {
+		assertOtherProfileKeepsRunning("input");
+	}
+
+	@Test
+	void seekLeavesOtherClipsRunning() throws Exception {
+		assertOtherProfileKeepsRunning("clip");
+	}
+
+	private void assertOtherProfileKeepsRunning(String difference) throws Exception {
+		pauseAt(0, 1, 1);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		ProcessHandle previous = pausedWorker(0);
+		switch (difference) {
+			case "renderer" -> renderer = new Renderer((String) null) {
+				@Override
+				public UmsConfiguration getUmsConfiguration() {
+					return config;
+				}
+			};
+			case "resource" -> {
+				var other = new RealFile(renderer, temp.resolve("other.mkv").toFile());
+				other.setMediaInfo(item.getMediaInfo());
+				item = other;
+			}
+			case "input" -> {
+				command = new ArrayList<>(command);
+				command.addAll(command.indexOf("-i"), List.of("-headers", "User-Agent: another-client"));
+			}
+			case "clip" -> item.setSplitRange(new TimeRange(30.0, 55.375));
+			default -> fail("Unknown profile difference");
+		}
+		assertEquals("video:42.0", contents(open(7, "LD_NONE", VIDEO)));
+		assertTrue(previous.isAlive());
+	}
+
+	@Test
+	void repeatedSeeksKeepFinishedPairsAndCachedReadsDoNotStopCurrentWindow() throws Exception {
+		item.getMediaInfo().setDuration(120.0);
+		pauseAt(0, 1, 1);
+		pauseAt(42, 1, 1);
+		assertEquals(List.of("video:0.0", "audio:0.0"), readTogether(
+			open(0, "LD_NONE", VIDEO), open(0, "NONE_AAC-LC_1", AUDIO)));
+		ProcessHandle first = pausedWorker(0);
+		assertEquals(List.of("video:42.0", "audio:42.0"), readTogether(
+			open(7, "LD_NONE", VIDEO), open(7, "NONE_AAC-LC_1", AUDIO)));
+		ProcessHandle second = pausedWorker(42);
+		assertStopped(first);
+		assertEquals("video:0.0", contents(open(0, "LD_NONE", VIDEO)));
+		assertTrue(second.isAlive());
+		assertEquals(List.of("video:78.0", "audio:78.0"), readTogether(
+			open(13, "LD_NONE", VIDEO), open(13, "NONE_AAC-LC_1", AUDIO)));
+		assertStopped(second);
+		assertEquals("audio:42.0", contents(open(7, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals("audio:0.0", contents(open(0, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "42.0", "78.0"), Files.readAllLines(temp.resolve("starts")));
+	}
+
 	// Exercise the real process and filesystem lifecycle on any OS without requiring FFmpeg.
 	public static class SegmentWriter {
 		public static void main(String[] arguments) throws Exception {
@@ -374,6 +630,23 @@ class HlsTranscodeCacheTest {
 			while (Files.exists(temp.resolve("hold")) && System.nanoTime() < deadline) {
 				Thread.sleep(10);
 			}
+			Path pause = temp.resolve("pause-" + start);
+			int[] ready = null;
+			if (Files.exists(pause)) {
+				ready = Arrays.stream(Files.readString(pause).split(",")).mapToInt(Integer::parseInt).toArray();
+				writeSegments(args, start, ready, false);
+				Path marker = temp.resolve("paused-" + start + ".tmp");
+				Files.writeString(marker, Long.toString(ProcessHandle.current().pid()));
+				Files.move(marker, temp.resolve("paused-" + start + ".pid"));
+				deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+				while (!Files.exists(temp.resolve("continue-" + start)) && System.nanoTime() < deadline) {
+					Thread.sleep(10);
+				}
+			}
+			writeSegments(args, start, ready, true);
+		}
+
+		private static void writeSegments(List<String> args, double start, int[] ready, boolean complete) throws IOException {
 			int previous = 0;
 			for (int position = 0; position < args.size(); position++) {
 				if (!args.get(position).endsWith("/%d.ts")) {
@@ -394,8 +667,12 @@ class HlsTranscodeCacheTest {
 					}
 				}
 				Path dir = Path.of(args.get(position)).getParent();
-				for (int i = 0; i < count; i++) {
+				int closed = ready == null ? count : Math.min(count, ready[output.contains("-c:a") && !output.contains("-c:v") ? 1 : 0]);
+				for (int i = complete && ready != null ? closed : 0; i < (complete ? count : closed); i++) {
 					Files.writeString(dir.resolve(i + ".ts"), title + (outputStart + 6 * i));
+				}
+				if (!complete && closed < count) {
+					Files.writeString(dir.resolve(closed + ".ts"), "partial");
 				}
 			}
 		}

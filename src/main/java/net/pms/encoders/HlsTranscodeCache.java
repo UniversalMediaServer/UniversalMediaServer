@@ -64,7 +64,7 @@ final class HlsTranscodeCache {
 	private HlsTranscodeCache() {
 	}
 
-	private record Profile(Object resource, Renderer renderer, long modified, List<String> input, double first, double end, boolean subtitles, boolean seekInOutput) { }
+	private record Profile(Object resource, Renderer renderer, long modified, List<String> input, double lower, double end, boolean subtitles, boolean seekInOutput) { }
 
 	private record Output(List<String> options, boolean video) { }
 
@@ -76,21 +76,13 @@ final class HlsTranscodeCache {
 		if (split != null && split.isEndLimitAvailable()) {
 			end = Math.min(end, split.getEndOrZero());
 		}
-		double start = subtitles ? (split == null ? 0 : split.getStartOrZero()) : params.getTimeSeek();
+		double lower = split == null ? 0 : split.getStartOrZero();
+		double start = subtitles ? lower : params.getTimeSeek();
 		if (!subtitles && params.getTimeEnd() > 0 && params.getTimeEnd() < start + SECONDS) {
 			end = Math.min(end, params.getTimeEnd());
 		}
-		if (!Double.isFinite(start) || !Double.isFinite(end) || start < 0 || start >= end) {
+		if (!Double.isFinite(start) || !Double.isFinite(end) || start < Math.max(0, lower) || start >= end) {
 			throw new IOException("HLS request is outside the media duration");
-		}
-		// Requests for any segment in the same window must select the same worker, even out of order.
-		double first = start;
-		if (!subtitles && start % SECONDS == 0) {
-			double lower = split == null ? 0 : split.getStartOrZero();
-			first = Math.max(start - start % BATCH_SECONDS, Math.ceil(lower / SECONDS) * SECONDS);
-		}
-		if (!subtitles) {
-			end = Math.min(end, first - first % BATCH_SECONDS + BATCH_SECONDS);
 		}
 		Object id = item.getResourceId();
 		if (id == null || params.getStdIn() != null) {
@@ -112,32 +104,32 @@ final class HlsTranscodeCache {
 				input.add(global);
 			}
 		}
-		Profile profile = new Profile(id, params.getMediaRenderer(), item.getLastModified(), List.copyOf(input), first, end, subtitles, seekInOutput);
+		Profile profile = new Profile(id, params.getMediaRenderer(), item.getLastModified(), List.copyOf(input), lower, end, subtitles, seekInOutput);
 		Output output = new Output(List.copyOf(options), rendition.video.resolutionWidth >= 0);
-		return new SegmentStream(acquire(profile, output, params), output, start);
+		return new SegmentStream(acquire(profile, output, params, start), output, start);
 	}
 
-	private static synchronized Batch acquire(Profile profile, Output output, OutputParams params) throws IOException {
+	private static synchronized Batch acquire(Profile profile, Output output, OutputParams params, double start) throws IOException {
 		for (Batch batch : BATCHES) {
-			if (batch.profile.equals(profile) && !batch.failed() && batch.outputs.contains(output)) {
-				batch.retain(output);
+			if (batch.profile.equals(profile) && !batch.failed() && batch.available(output, start)) {
+				batch.retain(output, start);
 				return batch;
 			}
 		}
 		for (Batch batch : BATCHES) {
-			if (batch.profile.equals(profile) && !batch.failed() && batch.process == null &&
+			if (batch.profile.equals(profile) && !batch.failed() && batch.accepts(start) && batch.process == null &&
 				(!output.video || batch.outputs.stream().noneMatch(Output::video))) {
 				// Keep at most one video graph: unlabelled filter outputs must belong
 				// to the first video output, never to an audio or another quality.
-				batch.retain(output);
+				batch.retain(output, start);
 				HlsTranscodeCache.class.notifyAll();
 				return batch;
 			}
 		}
 		expire(false);
-		Batch batch = new Batch(profile, params);
+		Batch batch = new Batch(profile, params, start);
 		BATCHES.add(batch);
-		batch.retain(output);
+		batch.retain(output, start);
 		return batch;
 	}
 
@@ -150,6 +142,7 @@ final class HlsTranscodeCache {
 			batch.invalid = batch.invalid || batch.outputs.isEmpty();
 		}
 		batch.lastUse = System.nanoTime();
+		batch.stopIfUnneeded();
 	}
 
 	private static synchronized void expire(boolean shutdown) {
@@ -186,7 +179,10 @@ final class HlsTranscodeCache {
 
 	private static final class Batch {
 		final Profile profile;
-		final int count;
+		double first;
+		double end;
+		double lastRequested;
+		int count;
 		final Path directory;
 		final List<Output> outputs = new ArrayList<>();
 		final Map<Output, Integer> outputReaders = new HashMap<>();
@@ -196,17 +192,70 @@ final class HlsTranscodeCache {
 		int readers;
 		long lastUse = System.nanoTime();
 		volatile boolean invalid;
+		boolean superseded;
+		volatile Map<Output, Integer> stoppedOutputs;
 
-		Batch(Profile profile, OutputParams params) throws IOException {
+		Batch(Profile profile, OutputParams params, double start) throws IOException {
 			this.profile = profile;
 			this.params = params;
-			double duration = profile.end - profile.first;
-			count = profile.subtitles ? 1 : (int) Math.ceil(duration / SECONDS);
+			lastRequested = start;
+			setStart(start);
 			directory = Files.createTempDirectory(profile.renderer.getUmsConfiguration().getTempFolder().toPath(), "hls-");
 		}
 
-		// Called with the cache lock held. Outputs remain fixed once the worker starts.
-		void retain(Output output) {
+		// Called with the cache lock held. A running window must never move.
+		boolean accepts(double start) {
+			if (profile.subtitles) {
+				return start == first;
+			}
+			if ((start - first) % SECONDS != 0) {
+				return false;
+			}
+			return start >= first && start < end ||
+				process == null && start < first && lastRequested - start < BATCH_SECONDS;
+		}
+
+		boolean available(Output output, double start) {
+			return accepts(start) && outputs.contains(output) && (stoppedOutputs == null ||
+				(int) ((start - first) / SECONDS) < stoppedOutputs.getOrDefault(output, 0));
+		}
+
+		// Called with the cache lock held, so no reader can join while readiness is recorded.
+		void stopIfUnneeded() {
+			if (!superseded || readers != 0 || process == null || !process.isAlive() || failed() || stoppedOutputs != null) {
+				return;
+			}
+			var completed = new HashMap<Output, Integer>();
+			for (Output output : outputs) {
+				int ready = 0;
+				try {
+					// Opening the next file proves the previous segment has been closed.
+					// Snapshot before stopping: encoder shutdown may flush an incomplete last file.
+					while (ready + 1 < count && Files.isRegularFile(file(output, ready + 1)) && Files.size(file(output, ready)) > 0) {
+						ready++;
+					}
+				} catch (IOException e) {
+					LOGGER.debug("Could not inspect completed HLS segments in {}", directory, e);
+				}
+				completed.put(output, ready);
+			}
+			stoppedOutputs = Map.copyOf(completed);
+			process.stopProcess();
+		}
+
+		private void setStart(double start) {
+			first = start;
+			end = profile.subtitles ? profile.end : Math.min(profile.end, first + BATCH_SECONDS);
+			count = profile.subtitles ? 1 : (int) Math.ceil((end - first) / SECONDS);
+		}
+
+		// Called with the cache lock held. Outputs and bounds remain fixed once the worker starts.
+		void retain(Output output, double start) {
+			if (start < first) {
+				// Collect out-of-order audio/video requests before launching the shared process.
+				setStart(start);
+			}
+			lastRequested = Math.max(lastRequested, start);
 			if (!outputs.contains(output)) {
 				outputs.add(output);
 			}
@@ -241,6 +290,14 @@ final class HlsTranscodeCache {
 						var args = command();
 						params.setLog(true);
 						process = new ProcessWrapperImpl(args.toArray(String[]::new), params);
+						if (!profile.subtitles) {
+							for (Batch previous : BATCHES) {
+								if (previous != this && previous.profile.equals(profile) && (first < previous.first || first >= previous.end)) {
+									previous.superseded = true;
+									previous.stopIfUnneeded();
+								}
+							}
+						}
 						process.runInNewThread();
 					} catch (IOException | RuntimeException e) {
 						invalid = true;
@@ -254,7 +311,6 @@ final class HlsTranscodeCache {
 		}
 
 		private List<String> command() {
-			double first = profile.first;
 			var args = new ArrayList<>(profile.input);
 			args.addAll(List.of("-progress", directory.resolve("progress.log").toString()));
 			if (first > 0 && (!profile.seekInOutput || profile.subtitles)) {
@@ -272,8 +328,7 @@ final class HlsTranscodeCache {
 		}
 
 		private List<String> outputCommand(Output output) {
-			double first = profile.first;
-			double duration = profile.end - first;
+			double duration = end - first;
 			var args = new ArrayList<>(output.options);
 			if (first > 0 && profile.seekInOutput && !profile.subtitles) {
 				// Keep absolute frame timestamps across independently encoded windows.
@@ -296,13 +351,13 @@ final class HlsTranscodeCache {
 				}
 			}
 			// Bound the output on its original timeline, including delayed encoder frames.
-			args.addAll(List.of("-to", Double.toString(profile.end)));
+			args.addAll(List.of("-to", Double.toString(end)));
 			if (profile.subtitles) {
 				args.addAll(List.of("-f", "webvtt", file(output, 0).toString()));
 			} else {
 				if (args.contains("-c:a")) {
 					// Exclude audio encoder priming and padding outside this window.
-					args.addAll(List.of("-bsf:a", "noise=drop='lt(pts*tb," + first + ")+gte(pts*tb," + profile.end + ")'"));
+					args.addAll(List.of("-bsf:a", "noise=drop='lt(pts*tb," + first + ")+gte(pts*tb," + end + ")'"));
 				}
 				if (output.video) {
 					// Use the same batch-relative schedule as the segment muxer so frame rounding cannot accumulate.
@@ -326,7 +381,7 @@ final class HlsTranscodeCache {
 		}
 
 		boolean failed() {
-			return invalid || process != null && (process.isDestroyed() || (!process.isAlive() && !process.isSuccess()));
+			return invalid || stoppedOutputs == null && process != null && (process.isDestroyed() || (!process.isAlive() && !process.isSuccess()));
 		}
 
 		Path file(Output output, int index) {
@@ -335,11 +390,11 @@ final class HlsTranscodeCache {
 
 		InputStream read(Output output, double start, BooleanSupplier cancelled) throws IOException {
 			start(cancelled);
-			int index = (int) ((start - profile.first) / SECONDS);
+			int index = (int) ((start - first) / SECONDS);
 			long deadline = System.nanoTime() + STALL_NANOS;
 			long lastProgress = 0;
 			// The segment muxer closes one file before it opens the next.
-			while (process.isAlive() && (index + 1 == count || !Files.exists(file(output, index + 1)))) {
+			while (stoppedOutputs == null && process.isAlive() && (index + 1 == count || !Files.exists(file(output, index + 1)))) {
 				if (cancelled.getAsBoolean()) {
 					throw new IOException("HLS segment stream was closed");
 				}
@@ -361,7 +416,7 @@ final class HlsTranscodeCache {
 					throw new InterruptedIOException("Interrupted while waiting for HLS segment");
 				}
 			}
-			if (failed()) {
+			if (failed() || stoppedOutputs != null && index >= stoppedOutputs.getOrDefault(output, 0)) {
 				throw new IOException("FFmpeg could not produce the requested HLS segment");
 			}
 			try {

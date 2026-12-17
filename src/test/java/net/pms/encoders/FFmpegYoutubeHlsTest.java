@@ -107,7 +107,7 @@ class FFmpegYoutubeHlsTest {
 	}
 
 	@Test
-	void sharesAWindowAndSeeksBothResolvedInputsTogether() throws Exception {
+	void sharesAWindowFromTheRequestedSegmentAndSeeksBothResolvedInputsTogether() throws Exception {
 		Path classes = Path.of(HlsTranscodeCacheTest.SegmentWriter.class.getProtectionDomain().getCodeSource().getLocation().toURI());
 		String java = ProcessHandle.current().info().command().orElseThrow();
 		engine = new FFmpegHlsVideo() {
@@ -125,21 +125,21 @@ class FFmpegYoutubeHlsTest {
 			}
 		};
 		item.getMediaInfo().setDuration(55.0);
-		for (int segment : new int[]{5, 4}) {
+		for (int segment : new int[]{5, 6, 8, 7}) {
 			params.setTimeSeek(segment * 6);
 			params.setTimeEnd((segment + 1) * 6);
 			try (InputStream stream = engine.launchTranscode(item, item.getMediaInfo(), params, List.of(video, audio)).getInputStream(0)) {
 				assertEquals(Double.toString(segment * 6.0), new String(stream.readAllBytes(), StandardCharsets.UTF_8));
 			}
 		}
-		assertEquals(List.of("24.0"), Files.readAllLines(temp.resolve("starts")));
+		assertEquals(List.of("30.0"), Files.readAllLines(temp.resolve("starts")));
 		List<String> command = Files.readAllLines(temp.resolve("arguments"));
 		for (VideoSource source : List.of(video, audio)) {
 			int input = command.indexOf(source.uri().toString());
-			assertEquals(List.of("-ss", "24.0", "-i"), command.subList(input - 3, input));
+			assertEquals(List.of("-ss", "30.0", "-i"), command.subList(input - 3, input));
 			assertTrue(command.contains("User-Agent: " + source.headers().get("User-Agent")));
 		}
-		assertEquals("48.0", command.get(command.indexOf("-to") + 1));
+		assertEquals("54.0", command.get(command.indexOf("-to") + 1));
 		assertEquals("mpegts", command.get(command.indexOf("-segment_format") + 1));
 		assertFalse(command.contains("-t"));
 	}
