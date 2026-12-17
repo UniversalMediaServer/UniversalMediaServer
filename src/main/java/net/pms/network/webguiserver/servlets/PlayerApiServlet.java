@@ -1420,10 +1420,11 @@ public class PlayerApiServlet extends GuiHttpServlet {
 		if (mimeType.equals(FormatConfiguration.MIMETYPE_AUTO) && media.getMimeType() != null) {
 			mimeType = media.getMimeType();
 		}
+		boolean hls = item.getFormat().isVideo() && item.isTranscoded() && item.getTranscodingSettings().getEngine() instanceof FFmpegHlsVideo;
 
 		try {
 			//hls part
-			if (item.getFormat().isVideo() && item.isTranscoded() && item.getTranscodingSettings().getEngine() instanceof FFmpegHlsVideo) {
+			if (hls) {
 				resp.setHeader("Server", MediaServer.getServerName());
 				if (uri.endsWith("/chapters.vtt")) {
 					String response = HlsHelper.getChaptersWebVtt(item);
@@ -1440,6 +1441,9 @@ public class PlayerApiServlet extends GuiHttpServlet {
 					} else {
 						//we need to hls stream
 						AsyncContext async = req.startAsync();
+						// Extracting a full subtitle track can exceed the servlet's default timeout.
+						// HlsTranscodeCache applies its own encoder progress timeout.
+						async.setTimeout(0);
 						InputStream in = HlsHelper.getInputStream(uri, item);
 						if (in != null) {
 							StartStopListener startStopListener = null;

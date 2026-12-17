@@ -295,6 +295,7 @@ class MediaServerVariantResponseTest {
 			@Override
 			public InputStream getInputStream(Range range) {
 				assertFalse(range instanceof ByteRange);
+				opens.incrementAndGet();
 				requestedRange.set(range);
 				return new ByteArrayInputStream(CONTENT);
 			}
@@ -309,7 +310,8 @@ class MediaServerVariantResponseTest {
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
 		assertDidlResource("*", "");
-		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
+		for (String requested : new String[]{"bytes=0-", "bytes=0-0", "bytes=1-3", "bytes=4611686018427187904-"}) {
+			int previousOpens = opens.get();
 			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");
 			assertEquals(200, response.statusCode());
 			assertEquals("none", response.headers().firstValue("Accept-Ranges").orElseThrow());
@@ -317,6 +319,7 @@ class MediaServerVariantResponseTest {
 			assertTrue(response.headers().firstValue("Content-Length").isEmpty());
 			assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=00;"));
 			assertArrayEquals(CONTENT, response.body());
+			assertEquals(previousOpens + 1, opens.get());
 		}
 
 		media.setMediaParser("TEST");

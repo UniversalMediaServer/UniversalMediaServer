@@ -21,7 +21,8 @@ import java.io.InputStream;
 
 public class WaitBufferedInputStream extends InputStream {
 	private final BufferedOutputFile outputStream;
-	private long readCount;
+	private volatile long readCount;
+	private volatile boolean closed;
 	private boolean firstRead;
 
 	public void setReadCount(long readCount) {
@@ -39,6 +40,9 @@ public class WaitBufferedInputStream extends InputStream {
 
 	@Override
 	public int read() throws IOException {
+		if (closed) {
+			return -1;
+		}
 		int r = outputStream.read(firstRead, getReadCount());
 		if (r != -1) {
 			setReadCount(getReadCount() + 1);
@@ -49,6 +53,9 @@ public class WaitBufferedInputStream extends InputStream {
 
 	@Override
 	public int read(byte[] b, int off, int len) throws IOException {
+		if (closed) {
+			return len == 0 ? 0 : -1;
+		}
 		int returned = outputStream.read(firstRead, getReadCount(), b, off, len);
 		if (returned != -1) {
 			setReadCount(getReadCount() + returned);
@@ -68,9 +75,9 @@ public class WaitBufferedInputStream extends InputStream {
 	}
 
 	@Override
-	public void close() throws IOException {
+	public void close() {
+		closed = true;
 		outputStream.removeInputStream(this);
-		outputStream.detachInputStream();
 	}
 }
 
