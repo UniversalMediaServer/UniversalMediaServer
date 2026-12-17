@@ -116,4 +116,14 @@ public class UmsConfigurationTest {
 		configuration.setLanguage((Locale) null);
 		assertEquals(configuration.getLanguageRawString(), "", "setLanguage(null)SetsBlankString");
 	}
+
+	@Test
+	public void testFolderThumbnailNamesRejectPathsAndPatterns() {
+		configuration.getConfiguration().setProperty("folder_thumbnail_names",
+			" COVER.JPG, cover.jpg, front, ../cover, C:\\cover, *.png, ., .., /image, ?, ");
+		assertEquals(List.of("cover.jpg", "front"), configuration.getFolderThumbnailNames());
+		configuration.getConfiguration().setProperty("folder_thumbnail_names", "None");
+		assertEquals(List.of(), configuration.getFolderThumbnailNames());
+	}
+
 }

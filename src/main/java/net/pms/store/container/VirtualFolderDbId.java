@@ -17,6 +17,8 @@
 package net.pms.store.container;
 
 import java.io.File;
+import java.io.IOException;
+import java.sql.PreparedStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -39,6 +41,8 @@ import net.pms.store.DbIdResourceLocator;
 import net.pms.store.DbIdTypeAndIdent;
 import net.pms.store.MediaStoreIds;
 import net.pms.store.StoreResource;
+import net.pms.store.AlbumThumbnailProvider;
+import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.util.StringUtil;
 
 /**
@@ -102,6 +106,53 @@ public class VirtualFolderDbId extends LocalizedStoreContainer {
 
 	public String getMediaTypeUclass() {
 		return typeIdent.type.uclass;
+	}
+
+	@Override
+	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
+		DLNAThumbnailInputStream thumbnail = AlbumThumbnailProvider.getThumbnail(
+			getAlbumThumbnailFiles(), renderer, this::getCachedAlbumThumbnailInputStream);
+		return thumbnail != null ? thumbnail : super.getThumbnailInputStream();
+	}
+
+	protected DLNAThumbnailInputStream getCachedAlbumThumbnailInputStream() throws IOException {
+		return null;
+	}
+
+	private List<File> getAlbumThumbnailFiles() {
+		String column = switch (typeIdent.type) {
+			case TYPE_ALBUM -> MediaTableAudioMetadata.TABLE_COL_ALBUM;
+			case TYPE_MUSICBRAINZ_RECORDID -> MediaTableAudioMetadata.TABLE_COL_MBID_RECORD;
+			case TYPE_DISCOGS_RELEASEID -> MediaTableAudioMetadata.TABLE_COL_DISCOGS_RELEASE_ID;
+			case TYPE_PERSON_ALBUM_FILES -> "";
+			default -> null;
+		};
+		List<File> files = new ArrayList<>();
+		if (column == null || StringUtils.isBlank(typeIdent.ident)) {
+			return files;
+		}
+		try (Connection connection = MediaDatabase.getConnectionIfAvailable()) {
+			if (connection == null) {
+				return files;
+			}
+			if (typeIdent.type == DbIdMediaType.TYPE_PERSON_ALBUM_FILES) {
+				return MediaTableFiles.getFiles(connection, personAlbumFileSql(typeIdent));
+			}
+			String sql = "SELECT " + MediaTableFiles.TABLE_COL_FILENAME + " FROM " + MediaTableFiles.TABLE_NAME +
+				MediaTableFiles.SQL_LEFT_JOIN_TABLE_AUDIO_METADATA + " WHERE " + MediaTableFiles.TABLE_COL_FORMAT_TYPE +
+				" = 1 AND " + column + " = ?";
+			try (PreparedStatement statement = connection.prepareStatement(sql)) {
+				statement.setString(1, typeIdent.ident);
+				try (ResultSet result = statement.executeQuery()) {
+					while (result.next()) {
+						files.add(new File(result.getString(1)));
+					}
+				}
+			}
+		} catch (SQLException e) {
+			LOGGER.debug("Could not get album artwork: {}", e.getMessage());
+		}
+		return files;
 	}
 
 	@Override
@@ -291,15 +342,18 @@ public class VirtualFolderDbId extends LocalizedStoreContainer {
 							sql = personAlbumSql(typeIdent);
 							try (ResultSet resultSet = statement.executeQuery(sql)) {
 								while (resultSet.next()) {
-									String mbid = resultSet.getString("MBID_RECORD");
+									String mbid = resultSet.getString("MBID_RELEASE");
 									Long discogs = resultSet.getObject("DISCOGS_RELEASE_ID", Long.class);
 									if (StringUtils.isNotBlank(mbid) || discogs != null) {
 										addChild(new MusicAlbumFolder(renderer, generateMusicAlbum(mbid, discogs, resultSet)));
 									} else {
-										StoreResource sr = DbIdResourceLocator.getAlbumFromMediaLibrary(renderer, typeIdent.ident);
-										if (sr != null) {
-											addChild(sr);
-										}
+										String album = resultSet.getString("ALBUM");
+										String filesSql = personAllFilesSql(typeIdent) + " AND " + MediaTableAudioMetadata.TABLE_COL_ALBUM +
+											" = '" + StringUtil.escapeSql(album) + "'";
+										MediaLibraryFolder folder = new MediaLibraryFolderNamed(renderer, album,
+											new String[]{filesSql}, new int[]{MediaLibraryFolder.FILES}, null);
+										folder.setAudioAlbumDepth(0);
+										addChild(folder);
 									}
 								}
 							}
