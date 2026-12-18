@@ -157,6 +157,14 @@ public class MediaInfoParserTest {
 	}
 
 	@Test
+	public void testFrameRateOfParsedVideo() throws Exception {
+		assertTrue(MediaInfoParser.isValid(), "MediaInfo is not available: " + MediaInfoParser.LOADING_ERROR);
+		// The engines read the frame rate from MediaInfo, while the parser
+		// sets it on the video track.
+		assertEquals(25.0, getTestFileMediaInfo("video-h265-aac.mkv").getFrameRate());
+	}
+
+	@Test
 	public void testContainerProperties() throws Exception {
 		// Check if the MediaInfo library is properly installed and initialized
 		// especially on Linux which needs users to be involved.
