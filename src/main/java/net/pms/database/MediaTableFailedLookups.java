@@ -220,14 +220,15 @@ public final class MediaTableFailedLookups extends MediaTable {
 					stepoffSteps.add(5760); // 4 days
 					stepoffSteps.add(10080); // 7 days
 
-					if (thisAttemptIntervalMinutes == null || thisAttemptIntervalMinutes == 0) {
+					if (thisAttemptIntervalMinutes == null || thisAttemptIntervalMinutes.equals(0)) {
 						nextStepOff = stepoffSteps.getFirst();
-					} else if (stepoffSteps.getLast() == thisAttemptIntervalMinutes) {
+					} else if (stepoffSteps.getLast().equals(thisAttemptIntervalMinutes)) {
 						nextStepOff = stepoffSteps.getLast();
 					} else {
 						int nextIndex = stepoffSteps.indexOf(thisAttemptIntervalMinutes) + 1;
 						nextStepOff = stepoffSteps.get(nextIndex);
 					}
+
 					// do gradual stepoff
 					if (lastAttempt.plusMinutes(nextStepOff).isAfter(now)) {
 						// The last attempt happened inside of the next stepoff time
