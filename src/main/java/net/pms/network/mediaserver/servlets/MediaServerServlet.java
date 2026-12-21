@@ -676,6 +676,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						range.setEnd(0L);
 					}
 					try {
+						boolean headRequest = HEAD.equalsIgnoreCase(req.getMethod());
 						IcyMetadataSource icyMetadataSource = null;
 						if ("1".equals(req.getHeader("Icy-MetaData")) && item instanceof IcyMetadataSource icySource &&
 							icySource.isIcyMetadataEnabled()) {
@@ -693,10 +694,10 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 							// the stream.
 							int metaInt = icyMetadataSource.getIcyMetaInt();
 							resp.setHeader("icy-metaint", Integer.toString(metaInt));
-							inputStream = icyMetadataSource.getIcyInputStream(metaInt);
+							inputStream = headRequest ? InputStream.nullInputStream() : icyMetadataSource.getIcyInputStream(metaInt);
 						} else {
-							inputStream = item.getInputStream(
-								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+							inputStream = getMediaInputStream(item,
+								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()), headRequest);
 						}
 					} catch (IOException ie) {
 						LOGGER.error("Cannot open the source of \"{}\": {}", item.getDisplayName(), ie.getMessage());
@@ -716,7 +717,6 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						range.setStart(0L);
 						range.setEnd(0L);
 					}
-
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
 						timeseekrange.setStart(item.getResume().getTimeOffset() / (double) 1000);
@@ -977,6 +977,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		} catch (NumberFormatException e) {
 			return -1;
 		}
+	}
+
+	/**
+	 * A HEAD request only needs the headers, so it gets an empty stream instead
+	 * of opening the item's, which would start the encoder for a transcode.
+	 */
+	static InputStream getMediaInputStream(StoreItem item, Range range, boolean headRequest) throws IOException {
+		if (headRequest) {
+			return InputStream.nullInputStream();
+		}
+		return item.getInputStream(range);
 	}
 
 	private static ByteRange getRange(String rangeStr, long streamLength) {
