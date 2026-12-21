@@ -163,4 +163,19 @@ public class StringUtilTest {
 		assertTrue(isEqual("FooBar", "foobar", false, true, null, -1, 5));
 	}
 
+	@Test
+	public void convertTimeToStringTest() {
+		assertEquals("00:01:00", convertTimeToString(59.6, SEC_TIME_FORMAT));
+		assertEquals("01:00:00", convertTimeToString(3599.5, SEC_TIME_FORMAT));
+		assertEquals("00:01:00.00", convertTimeToString(59.996, DURATION_TIME_FORMAT));
+		assertEquals("01:02:03.25", convertTimeToString(3723.25, DURATION_TIME_FORMAT));
+	}
+
+	@Test
+	public void formatDLNADurationTest() {
+		assertEquals("0:01:00.000", formatDLNADuration(59.9996));
+		assertEquals("1:02:03.250", formatDLNADuration(3723.25));
+		assertEquals("0:00:00.000", formatDLNADuration(-1));
+	}
+
 }
