@@ -310,6 +310,11 @@ class MediaServerVariantResponseTest {
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
 		assertDidlResource("*", "");
+		var head = request("HEAD", "Range", "bytes=0-");
+		assertEquals(200, head.statusCode());
+		assertEquals("video/mpeg", head.headers().firstValue("Content-Type").orElseThrow());
+		assertEquals(0, head.body().length);
+		assertEquals(0, opens.get());
 		for (String requested : new String[]{"bytes=0-", "bytes=0-0", "bytes=1-3", "bytes=4611686018427187904-"}) {
 			int previousOpens = opens.get();
 			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");

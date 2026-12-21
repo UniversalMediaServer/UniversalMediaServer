@@ -188,6 +188,17 @@ class MediaServerServletRangeTest {
 	}
 
 	@Test
+	void headProbeReturnsRangeHeadersWithoutOpeningTheTranscode() throws Exception {
+		SOURCE_OPENS.set(0);
+		String request = "HEAD /transcode HTTP/1.1\r\nHost: localhost\r\nRange: bytes=0-0\r\nConnection: close\r\n\r\n";
+		HttpTester.Response response = HttpTester.parseHeadResponse(connector.getResponse(request, 10, TimeUnit.SECONDS));
+		assertEquals(206, response.getStatus());
+		assertEquals("bytes 0-0/*", response.get("Content-Range"));
+		assertEquals("1", response.get("Content-Length"));
+		assertEquals(0, SOURCE_OPENS.get());
+	}
+
+	@Test
 	void chunkedTranscodeDoesNotUseTheCurrentlyAvailableBytesAsItsLength() throws Exception {
 		HttpTester.Response whole = get("/chunked-transcode", "0-");
 		assertEquals(200, whole.getStatus());

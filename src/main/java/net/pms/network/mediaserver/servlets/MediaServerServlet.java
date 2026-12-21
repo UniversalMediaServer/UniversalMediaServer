@@ -698,6 +698,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						status = HttpServletResponse.SC_OK;
 					}
 					try {
+						boolean headRequest = HEAD.equalsIgnoreCase(req.getMethod());
 						IcyMetadataSource icyMetadataSource = null;
 						if ("1".equals(req.getHeader("Icy-MetaData")) && item instanceof IcyMetadataSource icySource &&
 							icySource.isIcyMetadataEnabled()) {
@@ -715,11 +716,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 							// the stream.
 							int metaInt = icyMetadataSource.getIcyMetaInt();
 							resp.setHeader("icy-metaint", Integer.toString(metaInt));
-							inputStream = icyMetadataSource.getIcyInputStream(metaInt);
+							inputStream = headRequest ? InputStream.nullInputStream() : icyMetadataSource.getIcyInputStream(metaInt);
 						} else {
 							// Preserve an explicit one-byte range, including 0-0, when opening a file.
-							inputStream = item.getInputStream(
-								singleByteFileRange ? range : Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+							Range streamRange = singleByteFileRange ? range :
+								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd());
+							inputStream = getMediaInputStream(item, streamRange, headRequest);
 						}
 					} catch (IOException ie) {
 						LOGGER.error("Cannot open the source of \"{}\": {}", item.getDisplayName(), ie.getMessage());
@@ -727,7 +729,6 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						respondBadGateway(req, resp, "Cannot read the source of \"" + item.getDisplayName() + "\": " + ie.getMessage());
 						return;
 					}
-
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
 						timeseekrange.setStart(item.getResume().getTimeOffset() / (double) 1000);
@@ -995,6 +996,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		} catch (NumberFormatException e) {
 			return -1;
 		}
+	}
+
+	/**
+	 * A HEAD request only needs the headers, so it gets an empty stream instead
+	 * of opening the item's, which would start the encoder for a transcode.
+	 */
+	static InputStream getMediaInputStream(StoreItem item, Range range, boolean headRequest) throws IOException {
+		if (headRequest) {
+			return InputStream.nullInputStream();
+		}
+		return item.getInputStream(range);
 	}
 
 	private static ByteRange getRange(String rangeStr, long streamLength) {
