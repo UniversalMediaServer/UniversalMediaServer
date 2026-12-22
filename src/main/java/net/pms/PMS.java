@@ -55,6 +55,7 @@ import net.pms.configuration.PostUpgrade;
 import net.pms.configuration.RendererConfigurations;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.database.MediaDatabase;
+import net.pms.database.MediaDatabaseRecovery;
 import net.pms.database.UserDatabase;
 import net.pms.encoders.EngineFactory;
 import net.pms.encoders.FFMpegVideo;
@@ -515,6 +516,9 @@ public class PMS {
 		// Initiate a media scan in case files were added to folders while UMS was closed.
 		if (umsConfiguration.isScanSharedFoldersOnStartup()) {
 			MediaScanner.startMediaScan();
+		}
+		if (!isRunningTests()) {
+			MediaDatabaseRecovery.startAutomaticBackups();
 		}
 
 		return true;

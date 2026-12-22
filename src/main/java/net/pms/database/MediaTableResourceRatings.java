@@ -65,6 +65,14 @@ public final class MediaTableResourceRatings extends MediaTable {
 	 */
 	private static final String SQL_MERGE_KEY = "MERGE INTO " + TABLE_NAME + " (" + COL_RESOURCE_KEY + COMMA + COL_OBJECT_TYPE +
 		COMMA + COL_RATING + COMMA + COL_MODIFIED + ") KEY(" + COL_RESOURCE_KEY + ") VALUES (?, ?, ?, ?)";
+	private static final String SQL_INSERT_MISSING = """
+		MERGE INTO RESOURCE_RATINGS AS existing
+		USING (VALUES (CAST(? AS VARCHAR), CAST(? AS VARCHAR), CAST(? AS INTEGER), CAST(? AS TIMESTAMP)))
+			AS backup(RESOURCE_KEY, OBJECT_TYPE, RATING, MODIFIED)
+		ON existing.RESOURCE_KEY = backup.RESOURCE_KEY
+		WHEN NOT MATCHED THEN INSERT (RESOURCE_KEY, OBJECT_TYPE, RATING, MODIFIED)
+		VALUES (backup.RESOURCE_KEY, backup.OBJECT_TYPE, backup.RATING, backup.MODIFIED)
+		""";
 	private static final String SQL_GET_ALL_KEY = SELECT_ALL + FROM + TABLE_NAME + WHERE + TABLE_COL_RESOURCE_KEY + EQUAL + PARAMETER + LIMIT_1;
 	private static final String SQL_GET_RATING_KEY = SELECT + COL_RATING + FROM + TABLE_NAME + WHERE + TABLE_COL_RESOURCE_KEY + EQUAL + PARAMETER + LIMIT_1;
 	private static final String SQL_GET_ALL_ROWS = SELECT + TABLE_COL_RESOURCE_KEY + COMMA + COL_OBJECT_TYPE + COMMA + COL_RATING + COMMA +
@@ -284,12 +292,16 @@ public final class MediaTableResourceRatings extends MediaTable {
 		private final PreparedStatement statement;
 
 		public RatingWriter(Connection connection) throws SQLException {
-			statement = connection.prepareStatement(SQL_MERGE_KEY);
+			this(connection, true);
 		}
 
-		public void write(String resourceKey, String objectType, Integer rating) throws SQLException {
+		public RatingWriter(Connection connection, boolean overwriteExisting) throws SQLException {
+			statement = connection.prepareStatement(overwriteExisting ? SQL_MERGE_KEY : SQL_INSERT_MISSING);
+		}
+
+		public boolean write(String resourceKey, String objectType, Integer rating) throws SQLException {
 			setMergeParameters(statement, resourceKey, objectType, rating);
-			statement.executeUpdate();
+			return statement.executeUpdate() > 0;
 		}
 
 		@Override
