@@ -554,7 +554,12 @@ public class FFMpegVideo extends Engine {
 						}
 					}
 
-					if ((defaultVideoTrack != null && defaultVideoTrack.getBitDepth() == 8) || !renderer.isVideoBitDepthSupportedForAllFiletypes(10)) {
+					// Renderers that play 10-bit HEVC rarely play 10-bit H.264
+					if (
+						encodingFormat.isTranscodeToH264() ||
+						(defaultVideoTrack != null && defaultVideoTrack.getBitDepth() == 8) ||
+						!renderer.isVideoBitDepthSupportedForAllFiletypes(10)
+					) {
 						transcodeOptions.add("-pix_fmt");
 						transcodeOptions.add("yuv420p");
 					}
