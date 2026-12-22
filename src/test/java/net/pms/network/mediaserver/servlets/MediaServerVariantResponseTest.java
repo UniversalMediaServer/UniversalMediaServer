@@ -64,6 +64,7 @@ import net.pms.store.item.RealFile;
 import net.pms.store.item.ResourceVariantItem;
 import net.pms.util.ByteRange;
 import net.pms.util.Range;
+import net.pms.util.TimeRange;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
@@ -294,9 +295,12 @@ class MediaServerVariantResponseTest {
 
 			@Override
 			public InputStream getInputStream(Range range) {
-				assertFalse(range instanceof ByteRange);
 				opens.incrementAndGet();
 				requestedRange.set(range);
+				if (range instanceof ByteRange bytes) {
+					int start = Math.toIntExact(bytes.getStartOrZero());
+					return new ByteArrayInputStream(CONTENT, start, CONTENT.length - start);
+				}
 				return new ByteArrayInputStream(CONTENT);
 			}
 		};
@@ -310,12 +314,19 @@ class MediaServerVariantResponseTest {
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
 		assertDidlResource("*", "");
-		var head = request("HEAD", "Range", "bytes=0-");
-		assertEquals(200, head.statusCode());
-		assertEquals("video/mpeg", head.headers().firstValue("Content-Type").orElseThrow());
-		assertEquals(0, head.body().length);
-		assertEquals(0, opens.get());
-		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
+		var ranges = List.of("bytes=0-", "bytes=0-0", "bytes=1-3", "bytes=4611686018427187904-");
+		for (String requested : ranges) {
+			var head = request("HEAD", "Range", requested);
+			assertEquals(200, head.statusCode());
+			assertEquals("video/mpeg", head.headers().firstValue("Content-Type").orElseThrow());
+			assertEquals("none", head.headers().firstValue("Accept-Ranges").orElseThrow());
+			assertTrue(head.headers().firstValue("Content-Range").isEmpty());
+			assertTrue(head.headers().firstValue("Content-Length").isEmpty());
+			assertEquals(0, head.body().length);
+			assertEquals(0, opens.get());
+		}
+		for (String requested : ranges) {
+			int previousOpens = opens.get();
 			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");
 			assertEquals(200, response.statusCode());
 			assertEquals("none", response.headers().firstValue("Accept-Ranges").orElseThrow());
@@ -323,8 +334,9 @@ class MediaServerVariantResponseTest {
 			assertTrue(response.headers().firstValue("Content-Length").isEmpty());
 			assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=00;"));
 			assertArrayEquals(CONTENT, response.body());
+			assertFalse(requestedRange.get() instanceof ByteRange);
+			assertEquals(previousOpens + 1, opens.get());
 		}
-		assertEquals(2, opens.get());
 
 		media.setMediaParser("TEST");
 		renderer.getConfiguration().setProperty("TranscodedVideoFileSize", 12345);
@@ -338,6 +350,44 @@ class MediaServerVariantResponseTest {
 
 		renderer.getConfiguration().setProperty("ChunkedTransfer", false);
 		assertDidlResource("DLNA.ORG_OP=11", "12345");
+
+		response = request("GET", "Range", "bytes=0-0");
+		assertEquals(206, response.statusCode());
+		assertEquals("bytes 0-0/*", response.headers().firstValue("Content-Range").orElseThrow());
+		assertEquals("1", response.headers().firstValue("Content-Length").orElseThrow());
+		assertTrue(requestedRange.get() instanceof ByteRange);
+		assertArrayEquals(new byte[]{CONTENT[0]}, response.body());
+
+		response = request("GET", "Range", "bytes=1-3");
+		assertEquals(206, response.statusCode());
+		assertEquals("bytes 1-3/*", response.headers().firstValue("Content-Range").orElseThrow());
+		assertEquals("3", response.headers().firstValue("Content-Length").orElseThrow());
+		assertArrayEquals("123".getBytes(StandardCharsets.US_ASCII), response.body());
+
+		renderer.getConfiguration().setProperty("SeekByTime", "exclusive");
+		response = request("GET", "Range", "bytes=1-1", "TimeSeekRange.dlna.org", "npt=7-");
+		assertEquals(200, response.statusCode());
+		assertTrue(response.headers().firstValue("Content-Range").isEmpty());
+		assertTrue(response.headers().firstValue("Content-Length").isEmpty());
+		assertTrue(response.headers().firstValue("TimeSeekRange.dlna.org").orElseThrow().startsWith("npt=0:00:07"));
+		assertEquals(7.0, requestedRange.get().createTimeRange().getStartOrZero());
+		assertArrayEquals(CONTENT, response.body());
+
+		renderer.getConfiguration().setProperty("IgnoreTranscodeByteRangeRequests", true);
+		source.setSplitRange(new TimeRange(2.0, 4.0));
+		response = request("GET", "Range", "bytes=1-3");
+		assertEquals(200, response.statusCode());
+		assertTrue(response.headers().firstValue("Content-Range").isEmpty());
+		assertEquals(2.0, requestedRange.get().createTimeRange().getStartOrZero());
+		assertEquals(4.0, requestedRange.get().createTimeRange().getEndOrZero());
+		assertArrayEquals(CONTENT, response.body());
+
+		response = request("GET", "Range", "bytes=0-0", "TimeSeekRange.dlna.org", "npt=0-3");
+		assertEquals(200, response.statusCode());
+		assertTrue(response.headers().firstValue("Content-Range").isEmpty());
+		assertEquals(0.0, requestedRange.get().createTimeRange().getStartOrZero());
+		assertEquals(3.0, requestedRange.get().createTimeRange().getEndOrZero());
+		assertArrayEquals(CONTENT, response.body());
 	}
 
 	private void assertDidlResource(String additionalInfo, String size) throws Exception {

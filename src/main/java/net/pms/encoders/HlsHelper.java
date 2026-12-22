@@ -31,14 +31,17 @@ import net.pms.Messages;
 import net.pms.PMS;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.media.MediaInfo;
+import net.pms.media.MediaLang;
 import net.pms.media.audio.MediaAudio;
 import net.pms.media.chapter.MediaChapter;
 import net.pms.media.codec.video.H264;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
 import net.pms.renderers.Renderer;
+import net.pms.renderers.devices.WebGuiRenderer;
 import net.pms.store.StoreItem;
 import net.pms.store.container.ChapterFileTranscodeVirtualFolder;
+import net.pms.util.Iso639;
 import net.pms.util.Range;
 import net.pms.util.TimeRange;
 import org.apache.commons.lang3.StringUtils;
@@ -65,8 +68,29 @@ public class HlsHelper {
 	private HlsHelper() {
 	}
 
+	enum SubtitleMode { OFF, WEBVTT, BURN_IN }
+
 	public static boolean hasExplicitTrackSelection(StoreItem item) {
 		return item.isInsideTranscodeFolder() || item.getParent() instanceof ChapterFileTranscodeVirtualFolder;
+	}
+
+	static SubtitleMode subtitleMode(StoreItem item, Renderer renderer) {
+		MediaSubtitle selected = item.getMediaSubtitle();
+		if (renderer.getUmsConfiguration().isDisableSubtitles() || (selected != null && selected.getId() == MediaLang.DUMMY_ID)) {
+			return SubtitleMode.OFF;
+		}
+		if (hasExplicitTrackSelection(item)) {
+			return selected == null ? SubtitleMode.OFF : SubtitleMode.BURN_IN;
+		}
+		// The web player receives external text tracks through PlayerApiServlet.
+		if (renderer instanceof WebGuiRenderer && selected != null && selected.isExternal() && selected.getType().isText()) {
+			return SubtitleMode.WEBVTT;
+		}
+		if (selected == null || (selected.isEmbedded() && selected.getType().isText() &&
+			(renderer instanceof WebGuiRenderer || renderer.streamSubsForTranscodedVideo()))) {
+			return SubtitleMode.WEBVTT;
+		}
+		return SubtitleMode.BURN_IN;
 	}
 
 	public static HlsConfiguration getByKey(String label) {
@@ -151,7 +175,6 @@ public class HlsHelper {
 			MediaAudio mediaAudioDefault = null;
 			if (!mediaInfo.getAudioTracks().isEmpty()) {
 				//try to find the preferred language
-				mediaAudioDefault = null;
 				StringTokenizer st = new StringTokenizer(CONFIGURATION.getAudioLanguages(), ",");
 				while (st.hasMoreTokens() && mediaAudioDefault == null) {
 					String lang = st.nextToken().trim();
@@ -205,11 +228,15 @@ public class HlsHelper {
 				}
 			}
 			boolean subtitleAdded = false;
+			boolean offerSubtitles = subtitleMode(item, renderer) == SubtitleMode.WEBVTT;
+			MediaSubtitle selectedSubtitle = item.getMediaSubtitle();
 			for (MediaSubtitle mediaSubtitle : mediaInfo.getSubtitlesTracks()) {
-				if (!hasExplicitTrackSelection(item) && mediaSubtitle.isEmbedded() && mediaSubtitle.getType().isText()) {
+				if (offerSubtitles && mediaSubtitle.isEmbedded() && mediaSubtitle.getType().isText()) {
 					subtitleAdded = true;
 					sb.append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"sub1\",CHARACTERISTICS=\"public.accessibility.transcribes-spoken-dialog\",AUTOSELECT=YES");
-					sb.append(",DEFAULT=").append(mediaSubtitle.isDefault() ? "YES" : "NO");
+					boolean isDefault = selectedSubtitle == null ? mediaSubtitle.isDefault() :
+						selectedSubtitle.isEmbedded() && selectedSubtitle.getId() == mediaSubtitle.getId();
+					sb.append(",DEFAULT=").append(isDefault ? "YES" : "NO");
 					sb.append(",FORCED=NO");
 					String subtitleName;
 					if (StringUtils.isNotBlank(mediaSubtitle.getTitle())) {
@@ -225,7 +252,7 @@ public class HlsHelper {
 						subtitleName = subtitleName.concat(" (forced)");
 					}
 					sb.append(",NAME=\"").append(subtitleName).append("\"");
-					sb.append(",LANGUAGE=\"").append(mediaSubtitle.getLang()).append("\"");
+					sb.append(",LANGUAGE=\"").append(StringUtils.firstNonBlank(Iso639.getISOCode(mediaSubtitle.getLang()), mediaSubtitle.getLang(), MediaLang.UND)).append("\"");
 					sb.append(",URI=\"").append(baseUrl).append(id).append("/hls/").append(NONE_CONF_NAME).append("_").append(NONE_CONF_NAME).append("_").append(mediaSubtitle.getId()).append(".m3u8\"\n");
 				}
 			}
@@ -294,12 +321,18 @@ public class HlsHelper {
 	public static String getHLSm3u8ForRendition(StoreItem resource, Renderer renderer, String baseUrl, String rendition) {
 		if (resource.getMediaInfo() != null) {
 			int hlsVersion = renderer.getHlsVersion();
-			Double duration = resource.getMediaInfo().getDuration();
+			double duration = resource.getMediaInfo().getDurationInSeconds();
+			if (!Double.isFinite(duration)) {
+				return null;
+			}
+			boolean subtitles = rendition.startsWith(NONE_CONF_NAME + "_" + NONE_CONF_NAME + "_");
+			// A VOD subtitle playlist may use a single WebVTT segment for the entire track.
+			double segmentDuration = subtitles && duration > 0 ? duration : DEFAULT_TARGETDURATION;
 			double partLen = duration;
 			String id = resource.getResourceId();
-			String targetDurationStr = String.valueOf(Double.valueOf(Math.ceil(DEFAULT_TARGETDURATION)).intValue());
-			String defaultDurationStr = hlsVersion > 2 ? String.format(Locale.ENGLISH, "%.6f", DEFAULT_TARGETDURATION) : targetDurationStr;
-			String filename = rendition.startsWith(NONE_CONF_NAME + "_" + NONE_CONF_NAME + "_") ? "vtt" : "ts";
+			String targetDurationStr = String.valueOf((long) Math.ceil(segmentDuration));
+			String defaultDurationStr = hlsVersion > 2 ? String.format(Locale.ENGLISH, "%.6f", segmentDuration) : targetDurationStr;
+			String filename = subtitles ? "vtt" : "ts";
 			StringBuilder sb = new StringBuilder();
 			sb.append("#EXTM3U\n");
 			if (hlsVersion > 1) {
@@ -312,7 +345,7 @@ public class HlsHelper {
 			int partCount = 0;
 			while (partLen > 0) {
 				sb.append("#EXTINF:");
-				if (partLen >= DEFAULT_TARGETDURATION) {
+				if (partLen >= segmentDuration) {
 					sb.append(defaultDurationStr);
 				} else if (hlsVersion > 2) {
 					sb.append(String.format(Locale.ENGLISH, "%.6f", partLen));
@@ -321,7 +354,7 @@ public class HlsHelper {
 				}
 				sb.append(",\n");
 				sb.append(baseUrl).append(id).append("/hls/").append(rendition).append("/").append(partCount).append(".").append(filename).append("\n");
-				partLen -= DEFAULT_TARGETDURATION;
+				partLen -= segmentDuration;
 				partCount++;
 			}
 			sb.append("#EXT-X-ENDLIST\n");

@@ -16,6 +16,7 @@
  */
 package net.pms.renderers.devices.players;
 
+import java.util.List;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.SwingUtilities;
 import net.pms.dlna.DidlHelper;
@@ -144,7 +145,7 @@ public class Playlist extends DefaultComboBoxModel<PlaylistItem> {
 			StoreResource resource = renderer.getMediaStore().getValidResource(item.getUri(), item.getName());
 			if (resource instanceof StoreItem storeItem) {
 				item.setUri(storeItem.getMediaURL("", true));
-				item.setMetadata(DidlHelper.getDidlString(resource));
+				item.setMetadata(DidlHelper.getDidlResults(List.of(resource)));
 				return true;
 			}
 			return false;

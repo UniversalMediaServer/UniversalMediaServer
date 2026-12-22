@@ -82,7 +82,9 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 	private boolean eof;
 	private long writeCount;
 	private byte[] buffer;
-	private ArrayList<WaitBufferedInputStream> inputStreams;
+	private final ArrayList<WaitBufferedInputStream> inputStreams = new ArrayList<>();
+	private Thread pendingCleanup;
+	private boolean stopping;
 	private ProcessWrapper attachedThread;
 	private Timer timer;
 	private boolean buffered = false;
@@ -220,8 +222,6 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 			LOGGER.trace("maxMemory: " + Runtime.getRuntime().maxMemory());
 			System.exit(1);
 		}
-
-		inputStreams = new ArrayList<>();
 	}
 
 	@Override
@@ -234,61 +234,39 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 	}
 
 	@Override
-	public WaitBufferedInputStream getCurrentInputStream() {
-		WaitBufferedInputStream wai = null;
-
-		if (!inputStreams.isEmpty()) {
-			try {
-				wai = forcefirst ? inputStreams.get(0) : inputStreams.get(inputStreams.size() - 1);
-			} catch (IndexOutOfBoundsException e) {
-				// this should never happen unless there's a concurrency issue,
-				// so log it if it does
-				LOGGER.error("Unexpected input stream removal", e);
-			}
-		}
-
-		return wai;
+	public synchronized WaitBufferedInputStream getCurrentInputStream() {
+		return inputStreams.isEmpty() ? null : inputStreams.get(forcefirst ? 0 : inputStreams.size() - 1);
 	}
 
 	@Override
-	public InputStream getInputStream(long newReadPosition) {
-		if (attachedThread != null) {
-			attachedThread.setReadyToStop(false);
+	public synchronized InputStream getInputStream(long newReadPosition) {
+		if (stopping || buffer == null) {
+			return null;
 		}
-
-		WaitBufferedInputStream atominputStream;
-
-		if (!configuration.getTrancodeBlocksMultipleConnections() || getCurrentInputStream() == null) {
-			atominputStream = new WaitBufferedInputStream(this);
-			inputStreams.add(atominputStream);
-		} else {
-			if (configuration.getTrancodeKeepFirstConnections()) {
-				LOGGER.debug("BufferedOutputFile is already attached to an InputStream: " + getCurrentInputStream());
-			} else {
-				// Ditlew - fixes the above (the above iterator breaks on items getting close, cause they will remove them self from the arraylist)
-				while (!inputStreams.isEmpty()) {
-					try {
-						inputStreams.get(0).close();
-					} catch (IOException e) {
-						LOGGER.error("Error: ", e);
-					}
-				}
-
-				inputStreams.clear();
-				atominputStream = new WaitBufferedInputStream(this);
-				inputStreams.add(atominputStream);
-				LOGGER.debug("Reassign inputstream: " + getCurrentInputStream());
-			}
-
+		boolean exclusive = configuration.getTrancodeBlocksMultipleConnections();
+		if (exclusive && !inputStreams.isEmpty() && configuration.getTrancodeKeepFirstConnections()) {
+			LOGGER.debug("BufferedOutputFile is already attached to an InputStream: {}", getCurrentInputStream());
 			return null;
 		}
 
+		cancelPendingCleanup();
+		if (attachedThread != null) {
+			attachedThread.setReadyToStop(false);
+		}
+		WaitBufferedInputStream input = new WaitBufferedInputStream(this);
 		if (newReadPosition > 0) {
-			LOGGER.debug("Setting InputStream new position to: " + FORMATTER.format(newReadPosition));
-			atominputStream.setReadCount(newReadPosition);
+			LOGGER.debug("Setting InputStream new position to: {}", newReadPosition);
+			input.setReadCount(newReadPosition);
 		}
 
-		return atominputStream;
+		inputStreams.add(input);
+		if (exclusive) {
+			while (inputStreams.size() > 1) {
+				inputStreams.get(0).close();
+			}
+		}
+		LOGGER.trace("Attached reader to {} at byte {} ({} active)", attachedThread, newReadPosition, inputStreams.size());
+		return input;
 	}
 
 	@Override
@@ -677,10 +655,6 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 			UMSUtils.sleep(CHECK_INTERVAL);
 		}
 
-		if (attachedThread != null) {
-			attachedThread.setReadyToStop(false);
-		}
-
 		if (c > 0) {
 			LOGGER.trace("Resume Read: readCount=" + readCount + " / writeCount=" + writeCount);
 		}
@@ -760,10 +734,6 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 			UMSUtils.sleep(CHECK_INTERVAL);
 		}
 
-		if (attachedThread != null) {
-			attachedThread.setReadyToStop(false);
-		}
-
 		if (c > 0) {
 			LOGGER.trace("Resume Read: readCount=" + readCount + " / writeCount=" + writeCount);
 		}
@@ -801,13 +771,14 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 				public void run() {
 					long rc = 0;
 
-					if (getCurrentInputStream() != null) {
-						rc = getCurrentInputStream().getReadCount();
+					WaitBufferedInputStream input = getCurrentInputStream();
+					if (input != null) {
+						rc = input.getReadCount();
 						GuiManager.setReadValue(rc);
 					}
 
 					long space = (writeCount - rc);
-					LOGGER.trace("buffered: " + FORMATTER.format(space) + " bytes / inputs: " + inputStreams.size());
+					LOGGER.trace("buffered: {} bytes", space);
 
 					// There are 1048576 bytes in a megabyte
 					long bufferInMBs = space / 1048576;
@@ -821,40 +792,61 @@ public class BufferedOutputFileImpl extends OutputStream implements BufferedOutp
 	}
 
 	@Override
-	public void removeInputStream(WaitBufferedInputStream inputStream) {
-		inputStreams.remove(inputStream);
+	public synchronized void removeInputStream(WaitBufferedInputStream inputStream) {
+		if (inputStreams.remove(inputStream)) {
+			LOGGER.trace("Detached reader from {} at byte {} ({} active)", attachedThread, inputStream.getReadCount(), inputStreams.size());
+			detachInputStream();
+		}
 	}
 
 	@Override
-	public void detachInputStream() {
+	public synchronized void detachInputStream() {
+		if (!inputStreams.isEmpty() || attachedThread == null || pendingCleanup != null || stopping || buffer == null) {
+			return;
+		}
 		if (!hidebuffer) {
 			GuiManager.setReadValue(0);
 		}
 
-		if (attachedThread != null) {
-			attachedThread.setReadyToStop(true);
+		attachedThread.setReadyToStop(true);
+		pendingCleanup = new Thread(this::stopIfIdle, attachedThread + "-Cleanup");
+		pendingCleanup.start();
+	}
+
+	private void cancelPendingCleanup() {
+		if (pendingCleanup != null) {
+			pendingCleanup.interrupt();
+			pendingCleanup = null;
+		}
+	}
+
+	private void stopIfIdle() {
+		try {
+			Thread.sleep(CHECK_END_OF_PROCESS);
+		} catch (InterruptedException e) {
+			return;
+		}
+		synchronized (this) {
+			if (pendingCleanup != Thread.currentThread()) {
+				return;
+			}
+			pendingCleanup = null;
+			if (!inputStreams.isEmpty() || !attachedThread.isReadyToStop()) {
+				return;
+			}
+			// Claim the idle buffer before releasing the lock to stop the process.
+			stopping = true;
 		}
 
-		Runnable checkEnd = () -> {
-			try {
-				Thread.sleep(CHECK_END_OF_PROCESS);
-			} catch (InterruptedException e) {
-				LOGGER.error(null, e);
-			}
-
-			if (attachedThread != null && attachedThread.isReadyToStop()) {
-				if (!attachedThread.isDestroyed()) {
-					attachedThread.stopProcess();
-				}
-
-				reset();
-			}
-		};
-		new Thread(checkEnd, attachedThread + "-Cleanup").start();
+		if (!attachedThread.isDestroyed()) {
+			attachedThread.stopProcess();
+		}
+		reset();
 	}
 
 	@Override
 	public synchronized void reset() {
+		cancelPendingCleanup();
 		if (debugOutput != null) {
 			try {
 				debugOutput.close();

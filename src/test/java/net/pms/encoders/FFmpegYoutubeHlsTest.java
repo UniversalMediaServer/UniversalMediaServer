@@ -4,7 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -15,12 +21,16 @@ import net.pms.io.OutputParams;
 import net.pms.media.MediaInfo;
 import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.renderers.Renderer;
+import net.pms.store.StoreItem;
 import net.pms.store.item.FeedItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class FFmpegYoutubeHlsTest {
 
+	@TempDir
+	Path temp;
 	private final VideoSource video = new VideoSource(URI.create("https://video.example/video"), Map.of("User-Agent", "video-agent"));
 	private final VideoSource audio = new VideoSource(URI.create("https://audio.example/audio"), Map.of("User-Agent", "audio-agent"));
 	private FFmpegHlsVideo engine;
@@ -31,7 +41,12 @@ class FFmpegYoutubeHlsTest {
 	@BeforeEach
 	void setup() throws Exception {
 		System.setProperty(PMS.PROPERTY_RUNNING_TESTS, "true");
-		var config = new UmsConfiguration(false);
+		var config = new UmsConfiguration(false) {
+			@Override
+			public File getTempFolder() {
+				return temp.toFile();
+			}
+		};
 		PMS.setConfiguration(config);
 		engine = new FFmpegHlsVideo() {
 			@Override
@@ -63,18 +78,23 @@ class FFmpegYoutubeHlsTest {
 	}
 
 	@Test
-	void limitsBothResolvedInputsToTheRequestedSegmentAndMuxesThemAsTransportStream() throws Exception {
+	void keepsResolvedInputsStableAcrossRequestsForTheSameCachedWindow() throws Exception {
 		params.setTimeSeek(6);
 		params.setTimeEnd(12);
 
 		List<String> command = engine.buildCommand(item, item.getMediaInfo(), params, List.of(video, audio));
 		for (VideoSource source : List.of(video, audio)) {
 			int input = command.indexOf(source.uri().toString());
-			assertEquals(List.of("-headers", "User-Agent: " + source.headers().get("User-Agent") + "\r\n",
-				"-ss", "6.0", "-t", "6.0", "-i"), command.subList(input - 7, input));
+			assertEquals(List.of("-headers", "User-Agent: " + source.headers().get("User-Agent") + "\r\n", "-i"),
+				command.subList(input - 3, input));
 		}
 		assertTrue(Collections.indexOfSubList(command, List.of("-map", "0:v:0", "-map", "1:a:0")) >= 0);
-		assertEquals("mpegts", command.get(command.indexOf("-f") + 1));
+		assertFalse(command.contains("-ss"));
+		assertFalse(command.contains("-t"));
+		assertFalse(command.contains("-f"));
+		params.setTimeSeek(12);
+		params.setTimeEnd(14);
+		assertEquals(command, engine.buildCommand(item, item.getMediaInfo(), params, List.of(video, audio)));
 	}
 
 	@Test
@@ -83,6 +103,44 @@ class FFmpegYoutubeHlsTest {
 
 		List<String> command = engine.buildCommand(item, item.getMediaInfo(), params, List.of(video));
 		assertTrue(Collections.indexOfSubList(command, List.of("-map", "0:v:0", "-map", "0:a:0")) >= 0);
-		assertEquals("mpegts", command.get(command.indexOf("-f") + 1));
+		assertFalse(command.contains("-f"));
+	}
+
+	@Test
+	void sharesAWindowFromTheRequestedSegmentAndSeeksBothResolvedInputsTogether() throws Exception {
+		Path classes = Path.of(HlsTranscodeCacheTest.SegmentWriter.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+		String java = ProcessHandle.current().info().command().orElseThrow();
+		engine = new FFmpegHlsVideo() {
+			@Override
+			public String getExecutable() {
+				return java;
+			}
+
+			@Override
+			List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams outputParams,
+				List<VideoSource> sources) throws IOException {
+				List<String> command = super.buildCommand(resource, media, outputParams, sources);
+				command.addAll(1, List.of("-cp", classes.toString(), HlsTranscodeCacheTest.SegmentWriter.class.getName(), temp.toString()));
+				return command;
+			}
+		};
+		item.getMediaInfo().setDuration(55.0);
+		for (int segment : new int[]{5, 6, 8, 7}) {
+			params.setTimeSeek(segment * 6);
+			params.setTimeEnd((segment + 1) * 6);
+			try (InputStream stream = engine.launchTranscode(item, item.getMediaInfo(), params, List.of(video, audio)).getInputStream(0)) {
+				assertEquals(Double.toString(segment * 6.0), new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+			}
+		}
+		assertEquals(List.of("30.0"), Files.readAllLines(temp.resolve("starts")));
+		List<String> command = Files.readAllLines(temp.resolve("arguments"));
+		for (VideoSource source : List.of(video, audio)) {
+			int input = command.indexOf(source.uri().toString());
+			assertEquals(List.of("-ss", "30.0", "-i"), command.subList(input - 3, input));
+			assertTrue(command.contains("User-Agent: " + source.headers().get("User-Agent")));
+		}
+		assertEquals("54.0", command.get(command.indexOf("-to") + 1));
+		assertEquals("mpegts", command.get(command.indexOf("-segment_format") + 1));
+		assertFalse(command.contains("-t"));
 	}
 }
