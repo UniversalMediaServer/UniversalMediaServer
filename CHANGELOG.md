@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### General
+
+- Improved automatic network interface selection, including Docker hosts with bridge interfaces.
+
 ### Dependencies
 
 - Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
