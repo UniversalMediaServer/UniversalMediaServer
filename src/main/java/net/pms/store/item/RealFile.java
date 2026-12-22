@@ -26,8 +26,10 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import net.pms.PMS;
 import net.pms.database.MediaTableCoverArtArchive;
 import net.pms.dlna.DLNAImageProfile;
 import net.pms.dlna.DLNAThumbnailInputStream;
@@ -121,6 +123,15 @@ public class RealFile extends StoreItem implements SystemFileResource {
 		}
 		if (!attributes.isRegularFile()) {
 			return false;
+		}
+		// The attributes already establish that this is a regular file.
+		String fileName = file.getName();
+		if (SystemFilesHelper.isPotentialThumbnail(fileName)) {
+			var configuration = PMS.getConfiguration(renderer);
+			List<String> names = configuration == null ? List.of() : configuration.getFolderThumbnailNames();
+			if (SystemFilesHelper.isFolderArtworkFile(file, names)) {
+				return false;
+			}
 		}
 		resolveFormat();
 
@@ -279,10 +290,11 @@ public class RealFile extends StoreItem implements SystemFileResource {
 	@Override
 	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
 		File cachedThumbnail = null;
+		List<File> candidates = new ArrayList<>();
 		MediaType mediaType = getMediaInfo() != null ? getMediaInfo().getMediaType() : MediaType.UNKNOWN;
 
 		// An audio track with a stored cover uses it anyway
-		if (getType() == Format.AUDIO && getMediaInfo() != null && getMediaInfo().getThumbnailId() != null) {
+		if ((getType() == Format.AUDIO || mediaType == MediaType.AUDIO) && getMediaInfo() != null && getMediaInfo().getThumbnailId() != null) {
 			DLNAThumbnailInputStream stored = getMediaInfo().getThumbnailInputStream();
 			if (stored != null) {
 				return stored;
@@ -306,36 +318,34 @@ public class RealFile extends StoreItem implements SystemFileResource {
 				File audioVideoFile = folder == null ? file : new File(folder, file.getName());
 				Set<File> potentials = SystemFilesHelper.getPotentialFileThumbnails(audioVideoFile, true);
 				if (!potentials.isEmpty()) {
-					// We have no rules for how to pick a particular one if there's multiple candidates
-					cachedThumbnail = potentials.iterator().next();
-					break;
+					candidates.addAll(potentials);
 				}
 			}
-			if (cachedThumbnail == null && (mediaType == MediaType.AUDIO || mediaType == MediaType.VIDEO) && getParent() instanceof VirtualFolder virtualFolder) {
+			if (mediaType == MediaType.VIDEO && getParent() instanceof VirtualFolder virtualFolder) {
 				cachedThumbnail = virtualFolder.getPotentialCover();
 			}
 		}
 
+		if (mediaType == MediaType.AUDIO || getType() == Format.AUDIO) {
+			candidates.addAll(SystemFilesHelper.getFolderThumbnails(file.getAbsoluteFile().getParentFile(),
+				renderer.getUmsConfiguration().getFolderThumbnailNames()));
+		} else if (cachedThumbnail != null) {
+			candidates.add(cachedThumbnail);
+		}
+		DLNAThumbnailInputStream local = SystemFilesHelper.openThumbnail(candidates);
+		if (local != null) {
+			return local;
+		}
+
 		// Fetch remote posters only when the thumbnail itself is requested.
 		// Local cover files retain priority; browsing does not need this download.
-		if (cachedThumbnail == null && getMediaInfo() != null) {
+		if (getMediaInfo() != null) {
 			File thumbnailFile = renderer.getUmsConfiguration().isUseSymlinksTargetFile() && FileUtil.isSymbolicLink(file) ?
 				FileUtil.getRealFile(file) : file;
 			ThumbnailStore.resolveLocalizedPoster(getMediaInfo(), thumbnailFile.getAbsolutePath());
 		}
 
-		boolean hasAlreadyEmbeddedCoverArt = getType() == Format.AUDIO && getMediaInfo() != null && getMediaInfo().getThumbnail() != null;
-		DLNAThumbnailInputStream result = null;
-		try {
-			if (cachedThumbnail != null && !hasAlreadyEmbeddedCoverArt) {
-				result = ThumbnailStore.getThumbnailInputStreamForFile(cachedThumbnail);
-			} else if (getMediaInfo() != null && getMediaInfo().getThumbnail() != null) {
-				result = getMediaInfo().getThumbnailInputStream();
-			}
-		} catch (IOException e) {
-			LOGGER.debug("An error occurred while getting thumbnail for \"{}\", using generic thumbnail instead: {}", getName(), e.getMessage());
-			LOGGER.trace("", e);
-		}
+		DLNAThumbnailInputStream result = getMediaInfo() != null ? getMediaInfo().getThumbnailInputStream() : null;
 		if (result != null) {
 			return result;
 		}

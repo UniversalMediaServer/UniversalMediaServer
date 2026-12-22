@@ -12,11 +12,22 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import net.pms.PMS;
+import net.pms.configuration.UmsConfiguration;
 import net.pms.store.SystemFilesHelper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class VirtualFolderThumbnailTest {
+	@BeforeAll
+	static void configure() throws Exception {
+		// Loading VirtualFolder initializes StoreResource's shared configuration.
+		if (PMS.getConfiguration() == null) {
+			System.setProperty(PMS.PROPERTY_RUNNING_TESTS, "true");
+			PMS.setConfiguration(new UmsConfiguration(false));
+		}
+	}
 
 	@Test
 	void additionalFolderCoversAreOptIn(@TempDir Path directory) throws IOException {
@@ -32,12 +43,12 @@ class VirtualFolderThumbnailTest {
 	}
 
 	@Test
-	void prefersFolderThenConfiguredNamesThenAlbumArt(@TempDir Path directory) throws IOException {
+	void prefersConfiguredNamesThenLegacyNames(@TempDir Path directory) throws IOException {
 		File albumArt = Files.createFile(directory.resolve("AlbumArtSmall.png")).toFile();
 		File cover = Files.createFile(directory.resolve("cover.png")).toFile();
 		File front = Files.createFile(directory.resolve("front.jpg")).toFile();
 		File folder = Files.createFile(directory.resolve("folder.jpg")).toFile();
-		List<String> names = List.of("front", "cover");
+		List<String> names = List.of("folder", "front", "cover");
 
 		assertEquals(folder, SystemFilesHelper.getFolderThumbnail(directory.toFile(), names));
 		Files.delete(folder.toPath());

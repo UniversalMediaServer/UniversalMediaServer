@@ -1093,6 +1093,10 @@ public class MediaStore extends StoreContainer {
 			return null;
 		}
 
+		if (SystemFilesHelper.isFolderThumbnail(file, true, renderer.getUmsConfiguration().getFolderThumbnailNames())) {
+			return null;
+		}
+
 		String lcFilename = file.getName();
 		if (lcFilename == null) {
 			lcFilename = "";

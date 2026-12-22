@@ -43,6 +43,8 @@ import net.pms.database.MediaTableVideoMetadataGenres;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.renderers.Renderer;
 import net.pms.store.StoreResource;
+import net.pms.store.AlbumThumbnailProvider;
+import net.pms.store.SystemFilesHelper;
 import net.pms.store.item.MediaLibraryTvEpisode;
 import net.pms.store.item.RealFile;
 import net.pms.store.utils.StoreResourceSorter;
@@ -59,6 +61,7 @@ import net.pms.util.UMSUtils;
 public class MediaLibraryFolder extends MediaLibraryAbstract {
 	private static final Logger LOGGER = LoggerFactory.getLogger(MediaLibraryFolder.class);
 
+	private int audioAlbumDepth = -1;
 	private String[] sqls;
 	private int[] expectedOutputs;
 	private List<String> populatedVirtualFoldersListFromDb;
@@ -77,6 +80,11 @@ public class MediaLibraryFolder extends MediaLibraryAbstract {
 		this.sqls = sql;
 		this.expectedOutputs = expectedOutput;
 		setChildrenSorted((expectedOutput == null || expectedOutput.length < 1 || isSortableOutputExpected(expectedOutput[0])));
+	}
+
+	/** Number of grouping levels before the leaf album; -1 disables album artwork. */
+	public void setAudioAlbumDepth(int depth) {
+		audioAlbumDepth = depth;
 	}
 
 	@Override
@@ -634,6 +642,9 @@ public class MediaLibraryFolder extends MediaLibraryAbstract {
 				StoreResourceSorter.sortResourcesByTitle(newVirtualFoldersResources);
 			}
 			for (StoreResource newResource : newVirtualFoldersResources) {
+				if (audioAlbumDepth > 0 && newResource instanceof MediaLibraryFolder folder) {
+					folder.setAudioAlbumDepth(audioAlbumDepth - 1);
+				}
 				addChild(newResource);
 			}
 		}
@@ -799,7 +810,8 @@ public class MediaLibraryFolder extends MediaLibraryAbstract {
 			}
 		} else {
 			for (File file : newFiles) {
-				if (renderer.hasShareAccess(file)) {
+				if (renderer.hasShareAccess(file) &&
+					!SystemFilesHelper.isFolderThumbnail(file, true, renderer.getUmsConfiguration().getFolderThumbnailNames())) {
 					switch (expectedOutput) {
 						case FILES, FILES_NOSORT, FILES_NOSORT_DEDUPED, FILES_WITH_FILTERS -> newFilesResources.add(new RealFile(renderer, file));
 						case EPISODES, CONTINUE_WATCHING_EPISODES -> newFilesResources.add(new MediaLibraryTvEpisode(renderer, file, false));
@@ -950,6 +962,21 @@ public class MediaLibraryFolder extends MediaLibraryAbstract {
 	 */
 	@Override
 	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
+		if (audioAlbumDepth == 0) {
+			List<File> albumFiles = List.of();
+			try (Connection connection = MediaDatabase.getConnectionIfAvailable()) {
+				if (connection != null && sqls.length > 0) {
+					albumFiles = MediaTableFiles.getFiles(connection, transformSQL(sqls[0]));
+				}
+			} catch (SQLException e) {
+				LOGGER.debug("Could not get album artwork: {}", e.getMessage());
+			}
+			// Close the query connection before reading each track's cached metadata.
+			DLNAThumbnailInputStream thumbnail = AlbumThumbnailProvider.getThumbnail(albumFiles, renderer);
+			if (thumbnail != null) {
+				return thumbnail;
+			}
+		}
 		try {
 			return super.getThumbnailInputStream();
 		} catch (IOException e) {
