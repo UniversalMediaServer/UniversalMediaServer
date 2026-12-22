@@ -213,13 +213,16 @@ public class MediaStore extends StoreContainer {
 			} else {
 				addChild(mediaLibrary);
 			}
-			StoreResource continueWatchingFolder = mediaLibrary.getContinueWatchingFolder();
+			boolean inRoot = renderer.getUmsConfiguration().displayContinueWatchingInRootFolder();
+			StoreResource continueWatchingFolder = mediaLibrary.updateContinueWatchingFolder(inRoot);
 			if (continueWatchingFolder != null) {
-				if (backupChildren.contains(continueWatchingFolder)) {
-					addChildInternal(continueWatchingFolder, false);
-					backupChildren.remove(continueWatchingFolder);
-				} else {
-					addChild(continueWatchingFolder);
+				boolean wasInRoot = backupChildren.remove(continueWatchingFolder);
+				if (inRoot) {
+					if (wasInRoot) {
+						addChildInternal(continueWatchingFolder, false);
+					} else {
+						addChild(continueWatchingFolder);
+					}
 				}
 			}
 		}

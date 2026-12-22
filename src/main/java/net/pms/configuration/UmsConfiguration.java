@@ -6137,6 +6137,7 @@ public class UmsConfiguration extends BaseConfiguration {
 		jObj.addProperty(KEY_SERVER_NAME, PMS.NAME);
 		jObj.addProperty(KEY_SHOW_MEDIA_LIBRARY_FOLDER, true);
 		jObj.addProperty(KEY_SHOW_RECENTLY_PLAYED_FOLDER, true);
+		jObj.addProperty(KEY_CONTINUE_WATCHING_IN_ROOT_FOLDER, false);
 		jObj.addProperty(KEY_SHOW_SERVER_SETTINGS_FOLDER, false);
 		jObj.addProperty(KEY_SHOW_SPLASH_SCREEN, true);
 		jObj.addProperty(KEY_SHOW_TRANSCODE_FOLDER, true);

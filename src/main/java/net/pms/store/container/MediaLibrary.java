@@ -46,6 +46,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 	private MediaLibraryFolder playlistFolder;
 	private LocalizedStoreContainer vfAudio = null;
 	private MediaLibraryFolder continueWatchingFolder = null;
+	private LocalizedStoreContainer videoFolder = null;
 
 	public AudioAddictPlatform audioAddictPlatform = null;
 
@@ -213,11 +214,9 @@ public class MediaLibrary extends MediaLibraryAbstract {
 		// If fully played videos are NOT to be hidden
 		} else {
 			if (renderer.getUmsConfiguration().isShowRecentlyPlayedFolder()) {
-				if (renderer.getUmsConfiguration().displayContinueWatchingInRootFolder()) {
-					continueWatchingFolder = continueWatchingVideos;
-				} else {
-					vfVideo.addChild(continueWatchingVideos);
-				}
+				vfVideo.addChild(continueWatchingVideos);
+				continueWatchingFolder = continueWatchingVideos;
+				videoFolder = vfVideo;
 			}
 			vfVideo.addChild(tvShowsFolder);
 			vfVideo.addChild(moviesFolder);
@@ -378,7 +377,16 @@ public class MediaLibrary extends MediaLibraryAbstract {
 		return allFolder;
 	}
 
-		public MediaLibraryFolder getContinueWatchingFolder() {
+	public MediaLibraryFolder updateContinueWatchingFolder(boolean inRoot) {
+		if (continueWatchingFolder == null) {
+			return null;
+		}
+		if (inRoot) {
+			videoFolder.getChildren().remove(continueWatchingFolder);
+		} else if (!videoFolder.getChildren().contains(continueWatchingFolder)) {
+			videoFolder.getChildren().add(0, continueWatchingFolder);
+			continueWatchingFolder.setParent(videoFolder);
+		}
 		return continueWatchingFolder;
 	}
 
