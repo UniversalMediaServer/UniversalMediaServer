@@ -23,7 +23,7 @@ jobs:
       - name: Build x86_64 release
         run: mvn package -P linux-x86_64 -DskipTests
       - name: Install AppImage dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v2.0.3
+        uses: awalsh128/cache-apt-pkgs-action@v2.0.4
         with:
           packages: desktop-file-utils
       - name: Build AppImage
@@ -60,8 +60,6 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build app
-        run: mvn -P macos-pre1015-ci package -DskipTests=true
       - name: Download binaries
         run: mvn -P docker-ubuntu prepare-package -DskipTests=true
       - name: Build images
@@ -90,8 +88,6 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build app
-        run: mvn -P macos-pre1015-ci package -DskipTests=true
       - name: Download binaries
         run: mvn -P docker-alpine prepare-package -DskipTests=true
       - name: Build images

@@ -460,7 +460,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						range.setStart(0L);
 						range.setEnd(0L);
 					}
-					inputStream = item.getInputStream(Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+					inputStream = getMediaInputStream(item, Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()), HEAD.equalsIgnoreCase(req.getMethod()));
 
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
@@ -617,6 +617,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		} else {
 			respondBadRequest(req, resp);
 		}
+	}
+
+	/**
+	 * A HEAD request only needs the headers, so it gets an empty stream instead
+	 * of opening the item's, which would start the encoder for a transcode.
+	 */
+	static InputStream getMediaInputStream(StoreItem item, Range range, boolean headRequest) throws IOException {
+		if (headRequest) {
+			return InputStream.nullInputStream();
+		}
+		return item.getInputStream(range);
 	}
 
 	private static ByteRange getRange(String rangeStr, long streamLength) {
