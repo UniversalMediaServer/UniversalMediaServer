@@ -60,8 +60,6 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build app
-        run: mvn -P macos-pre1015-ci package -DskipTests=true
       - name: Download binaries
         run: mvn -P docker-ubuntu prepare-package -DskipTests=true
       - name: Build images
@@ -90,8 +88,6 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build app
-        run: mvn -P macos-pre1015-ci package -DskipTests=true
       - name: Download binaries
         run: mvn -P docker-alpine prepare-package -DskipTests=true
       - name: Build images
