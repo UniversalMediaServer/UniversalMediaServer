@@ -45,6 +45,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 	private MediaLibraryFolder genreFolder;
 	private MediaLibraryFolder playlistFolder;
 	private LocalizedStoreContainer vfAudio = null;
+	private MediaLibraryFolder continueWatchingFolder = null;
 
 	public AudioAddictPlatform audioAddictPlatform = null;
 
@@ -212,7 +213,11 @@ public class MediaLibrary extends MediaLibraryAbstract {
 		// If fully played videos are NOT to be hidden
 		} else {
 			if (renderer.getUmsConfiguration().isShowRecentlyPlayedFolder()) {
-				vfVideo.addChild(continueWatchingVideos);
+				if (renderer.getUmsConfiguration().displayContinueWatchingInRootFolder()) {
+					continueWatchingFolder = continueWatchingVideos;
+				} else {
+					vfVideo.addChild(continueWatchingVideos);
+				}
 			}
 			vfVideo.addChild(tvShowsFolder);
 			vfVideo.addChild(moviesFolder);
@@ -371,6 +376,10 @@ public class MediaLibrary extends MediaLibraryAbstract {
 
 	public MediaLibraryFolder getAllFolder() {
 		return allFolder;
+	}
+
+		public MediaLibraryFolder getContinueWatchingFolder() {
+		return continueWatchingFolder;
 	}
 
 	public LocalizedStoreContainer getAudioFolder() {

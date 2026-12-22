@@ -213,6 +213,15 @@ public class MediaStore extends StoreContainer {
 			} else {
 				addChild(mediaLibrary);
 			}
+			StoreResource continueWatchingFolder = mediaLibrary.getContinueWatchingFolder();
+			if (continueWatchingFolder != null) {
+				if (backupChildren.contains(continueWatchingFolder)) {
+					addChildInternal(continueWatchingFolder, false);
+					backupChildren.remove(continueWatchingFolder);
+				} else {
+					addChild(continueWatchingFolder);
+				}
+			}
 		}
 
 		dbIdLibrary.reset(backupChildren);

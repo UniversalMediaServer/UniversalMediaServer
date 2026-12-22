@@ -391,6 +391,7 @@ public class UmsConfiguration extends BaseConfiguration {
 	private static final String KEY_NETWORK_DEVICES_FILTER = "network_devices_filter";
 	private static final String KEY_NETWORK_INTERFACE = "network_interface";
 	private static final String KEY_NEXTCP_AUDIO_LIKES_IN_ROOT_FOLDER = "audio_likes_visible_root";
+	private static final String KEY_CONTINUE_WATCHING_IN_ROOT_FOLDER = "continue_watching_visible_root";
 	private static final String KEY_NUMBER_OF_CPU_CORES = "number_of_cpu_cores";
 	private static final String KEY_OPEN_ARCHIVES = "enable_archive_browsing";
 	private static final String KEY_OVERSCAN = "mencoder_overscan";
@@ -619,6 +620,7 @@ public class UmsConfiguration extends BaseConfiguration {
 		KEY_PRETTIFY_FILENAMES,
 		KEY_SHOW_MEDIA_LIBRARY_FOLDER,
 		KEY_SHOW_RECENTLY_PLAYED_FOLDER,
+		KEY_CONTINUE_WATCHING_IN_ROOT_FOLDER,
 		KEY_SHOW_SERVER_SETTINGS_FOLDER,
 		KEY_SHOW_TRANSCODE_FOLDER,
 		KEY_SORT_METHOD
@@ -5087,6 +5089,20 @@ public class UmsConfiguration extends BaseConfiguration {
 			return true;
 		}
 	}
+
+		public boolean displayContinueWatchingInRootFolder() {
+		return getBoolean(KEY_CONTINUE_WATCHING_IN_ROOT_FOLDER, false);
+	}
+
+	public boolean setDisplayContinueWatchingInRootFolder(boolean newDisplayContinueWatchingInRootFolder) {
+		if (newDisplayContinueWatchingInRootFolder == displayContinueWatchingInRootFolder()) {
+			return false;
+		} else {
+			configuration.setProperty(KEY_CONTINUE_WATCHING_IN_ROOT_FOLDER, newDisplayContinueWatchingInRootFolder);
+			return true;
+		}
+	}
+	
 
 	public boolean getLoggingBuffered() {
 		return getBoolean(KEY_LOGGING_BUFFERED, false);
