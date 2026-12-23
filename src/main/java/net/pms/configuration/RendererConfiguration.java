@@ -35,6 +35,7 @@ import net.pms.formats.Format.Identifier;
 import net.pms.media.MediaInfo;
 import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
+import net.pms.media.video.MediaVideo;
 import net.pms.media.video.MediaVideo.Mode3D;
 import net.pms.parsers.MediaInfoParser;
 import net.pms.renderers.Renderer;
@@ -535,7 +536,8 @@ public class RendererConfiguration extends BaseConfiguration {
 
 		String transcodingContainer = transcodingContainerOverride != null ? transcodingContainerOverride : encodingFormat.getTranscodingContainer();
 
-		return getFormatConfiguration().getMatchedMIMEtype(transcodingContainer, media.getDefaultVideoTrack().getCodec(), null) != null;
+		MediaVideo video = media.getDefaultVideoTrack();
+		return getFormatConfiguration().getMatchedMIMEtype(transcodingContainer, video.getCodec(), null, video.getBitDepth()) != null;
 	}
 
 	public Map<String, String> getMimeTranslations() {

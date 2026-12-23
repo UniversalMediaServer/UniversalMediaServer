@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.File;
 import java.util.List;
 import net.pms.PMS;
+import net.pms.configuration.FormatConfiguration;
 import net.pms.configuration.UmsConfiguration;
 import net.pms.io.OutputParams;
 import net.pms.media.MediaInfo;
@@ -31,10 +32,15 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * A renderer that declares 10-bit support gets 10-bit HEVC, but 8-bit H.264,
- * because few renderers that play 10-bit HEVC also play 10-bit H.264.
+ * FFmpeg keeps 10-bit video only when the Supported line of the format it
+ * transcodes to accepts it, so a renderer can take 10-bit HEVC but 8-bit
+ * H.264.
  */
 class FFmpegVideoBitDepthTest {
+
+	private static final String H264_8_BIT = "f:mpegts v:h264 vbd:8 m:video/vnd.dlna.mpeg-tts";
+	private static final String H264_ANY_BIT = "f:mpegts v:h264 m:video/vnd.dlna.mpeg-tts";
+	private static final String H265_ANY_BIT = "f:mpegts v:h265 m:video/vnd.dlna.mpeg-tts";
 
 	private static UmsConfiguration umsConfiguration;
 
@@ -46,18 +52,31 @@ class FFmpegVideoBitDepthTest {
 	}
 
 	@Test
-	void tenBitVideoIsTranscodedToEightBitH264() throws Exception {
-		assertEightBit(options(10, "MPEGTS-H264-AC3"));
+	void tenBitVideoIsTranscodedToEightBitH264WhenVbdSaysSo() throws Exception {
+		assertEightBit(options(10, "MPEGTS-H264-AC3", H264_8_BIT, H265_ANY_BIT));
 	}
 
 	@Test
 	void tenBitVideoStaysTenBitInH265() throws Exception {
-		assertFalse(options(10, "MPEGTS-H265-AC3").contains("-pix_fmt"));
+		assertFalse(options(10, "MPEGTS-H265-AC3", H264_8_BIT, H265_ANY_BIT).contains("-pix_fmt"));
+	}
+
+	@Test
+	void tenBitVideoStaysTenBitInH264WithoutVbd() throws Exception {
+		assertFalse(options(10, "MPEGTS-H264-AC3", H264_ANY_BIT, H265_ANY_BIT).contains("-pix_fmt"));
 	}
 
 	@Test
 	void eightBitVideoIsTranscodedToEightBitH264() throws Exception {
-		assertEightBit(options(8, "MPEGTS-H264-AC3"));
+		assertEightBit(options(8, "MPEGTS-H264-AC3", H264_8_BIT, H265_ANY_BIT));
+	}
+
+	@Test
+	void tenBitH264IsNotRemuxedWhenVbdSaysEightBit() throws Exception {
+		var media = media(10);
+		media.getDefaultVideoTrack().setCodec("h264");
+		assertFalse(renderer(H264_8_BIT).isVideoStreamTypeSupportedInTranscodingContainer(media, EncodingFormat.VIDEO.get("MPEGTS-H264-AC3"), null));
+		assertTrue(renderer(H264_ANY_BIT).isVideoStreamTypeSupportedInTranscodingContainer(media, EncodingFormat.VIDEO.get("MPEGTS-H264-AC3"), null));
 	}
 
 	private static void assertEightBit(List<String> options) {
@@ -66,8 +85,9 @@ class FFmpegVideoBitDepthTest {
 		assertEquals("yuv420p", options.get(index + 1));
 	}
 
-	private static List<String> options(int bitDepth, String encodingFormat) throws Exception {
-		var renderer = new Renderer((String) null) {
+	private static Renderer renderer(String... supportLines) throws Exception {
+		var formatConfiguration = new FormatConfiguration(List.of(supportLines));
+		return new Renderer((String) null) {
 			@Override
 			public UmsConfiguration getUmsConfiguration() {
 				return umsConfiguration;
@@ -77,19 +97,33 @@ class FFmpegVideoBitDepthTest {
 			public String getSupportedVideoBitDepths() {
 				return "8,10,12";
 			}
-		};
-		var engine = new FFMpegVideo() {
+
 			@Override
-			public String getExecutable() {
-				return "ffmpeg";
+			public FormatConfiguration getFormatConfiguration() {
+				return formatConfiguration;
 			}
 		};
+	}
+
+	private static MediaInfo media(int bitDepth) {
 		var media = new MediaInfo();
 		var video = new MediaVideo();
 		video.setWidth(1920);
 		video.setHeight(1080);
 		video.setBitDepth(bitDepth);
 		media.addVideoTrack(video);
+		return media;
+	}
+
+	private static List<String> options(int bitDepth, String encodingFormat, String... supportLines) throws Exception {
+		var renderer = renderer(supportLines);
+		var engine = new FFMpegVideo() {
+			@Override
+			public String getExecutable() {
+				return "ffmpeg";
+			}
+		};
+		var media = media(bitDepth);
 		var item = new RealFile(renderer, new File("video.mkv"));
 		item.setMediaInfo(media);
 		item.setTranscodingSettings(new TranscodingSettings(engine, EncodingFormat.VIDEO.get(encodingFormat)));
