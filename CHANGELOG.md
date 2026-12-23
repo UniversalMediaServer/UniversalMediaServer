@@ -3,7 +3,13 @@
 ## [Unreleased]
 
 ### Dependencies
-
+- Bump `@mantine/core` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `@mantine/dropzone` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `@mantine/form` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `@mantine/hooks` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `@mantine/modals` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `@mantine/notifications` from 8.3.18 to 9.8.2 ([#6597](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6597))
+- Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
 - Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
 
 ## [15.11.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.10.0...15.11.0) (2026-12-04)
