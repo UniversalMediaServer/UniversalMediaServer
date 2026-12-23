@@ -1588,7 +1588,7 @@ public class MEncoderVideo extends Engine {
 
 		if (StringUtils.isNotBlank(vfValue)) {
 			cmdList.add("-vf");
-			cmdList.add(vfValue);
+			cmdList.add(getVideoFilterForBitDepth(vfValue, defaultVideoTrack));
 		}
 
 		if (configuration.getMencoderMT() && !avisynth && !isDVD && !(defaultVideoTrack.getCodec() != null && (defaultVideoTrack.getCodec().startsWith("mpeg2")))) {
@@ -2428,6 +2428,22 @@ public class MEncoderVideo extends Engine {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The bars that MEncoder's expand and scale filters add to video with
+	 * more than 8 bits per channel come out green. MEncoder only outputs
+	 * 8-bit, so convert to 8-bit before any other filter runs.
+	 *
+	 * @param vfValue the video filters
+	 * @param videoTrack the video track that is filtered
+	 * @return the video filters to use
+	 */
+	static String getVideoFilterForBitDepth(String vfValue, MediaVideo videoTrack) {
+		if (videoTrack != null && videoTrack.getBitDepth() > 8) {
+			return "format=yv12," + vfValue;
+		}
+		return vfValue;
 	}
 
 }
