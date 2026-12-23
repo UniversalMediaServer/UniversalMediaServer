@@ -42,7 +42,7 @@
     "video.js": "8.23.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@stylistic/eslint-plugin": "5.10.0",
     "@types/lodash": "4.17.28",
     "@types/react": "19.2.18",
