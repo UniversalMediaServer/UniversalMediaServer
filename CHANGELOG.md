@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Dependencies
-
+- Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
+- Bump `video.js` from 8.23.7 to 10.6.0 ([#6599](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6599))
 - Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
 
 ## [15.11.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.10.0...15.11.0) (2026-12-04)
