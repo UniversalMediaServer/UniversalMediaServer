@@ -3,7 +3,11 @@
 ## [Unreleased]
 
 ### Dependencies
-
+- Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
+- Bump `org.eclipse.jetty:jetty-client` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
+- Bump `org.eclipse.jetty.ee10:jetty-ee10-servlet` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
+- Bump `org.eclipse.jetty.ee10.websocket:jetty-ee10-websocket-jakarta-server` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
+- Bump `org.eclipse.jetty.http2:jetty-http2-server` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
 - Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
 
 ## [15.11.0](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.10.0...15.11.0) (2026-12-04)
