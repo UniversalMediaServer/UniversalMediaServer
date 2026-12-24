@@ -372,5 +372,4 @@ public final class UserTableUsers extends UserTable {
 		result.setLibraryHidden(resultSet.getBoolean(COL_LIBRARY_HIDDEN));
 		return result;
 	}
-
 }

@@ -652,8 +652,7 @@ public class Renderer extends RendererDeviceConfiguration {
 		monitorThread = new Thread(() -> {
 			String transportState = data.get(TRANSPORT_STATE);
 			while (
-				active &&
-				(
+				active && (
 					PLAYING.equals(transportState) ||
 					RECORDING.equals(transportState) ||
 					TRANSITIONING.equals(transportState)
