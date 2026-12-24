@@ -223,45 +223,45 @@ public class RendererConfiguration extends BaseConfiguration {
 	 * @return whether this renderer is an Xbox 360
 	 */
 	public boolean isXbox360() {
-		return getConfName().toUpperCase().contains("XBOX 360");
+		return getConfName().toUpperCase(Locale.ROOT).contains("XBOX 360");
 	}
 
 	/**
 	 * @return whether this renderer is an Xbox One
 	 */
 	public boolean isXboxOne() {
-		return getConfName().toUpperCase().contains("XBOX ONE");
+		return getConfName().toUpperCase(Locale.ROOT).contains("XBOX ONE");
 	}
 
 	public boolean isXBMC() {
-		return getConfName().toUpperCase().contains("KODI") || getConfName().toUpperCase().contains("XBMC");
+		return getConfName().toUpperCase(Locale.ROOT).contains("KODI") || getConfName().toUpperCase(Locale.ROOT).contains("XBMC");
 	}
 
 	public boolean isPS3() {
-		return getConfName().toUpperCase().contains("PLAYSTATION 3") || getConfName().toUpperCase().contains("PS3");
+		return getConfName().toUpperCase(Locale.ROOT).contains("PLAYSTATION 3") || getConfName().toUpperCase(Locale.ROOT).contains("PS3");
 	}
 
 	public boolean isPS4() {
-		return getConfName().toUpperCase().contains("PLAYSTATION 4");
+		return getConfName().toUpperCase(Locale.ROOT).contains("PLAYSTATION 4");
 	}
 
 	public boolean isBRAVIA() {
-		return getConfName().toUpperCase().contains("BRAVIA");
+		return getConfName().toUpperCase(Locale.ROOT).contains("BRAVIA");
 	}
 
 	public boolean isFDSSDP() {
-		return getConfName().toUpperCase().contains("FDSSDP");
+		return getConfName().toUpperCase(Locale.ROOT).contains("FDSSDP");
 	}
 
 	public boolean isLG() {
-		return getConfName().toUpperCase().contains("LG ");
+		return getConfName().toUpperCase(Locale.ROOT).contains("LG ");
 	}
 
 	/**
 	 * @return whether this renderer is an Samsung device
 	 */
 	public boolean isSamsung() {
-		return getConfName().toUpperCase().contains("SAMSUNG");
+		return getConfName().toUpperCase(Locale.ROOT).contains("SAMSUNG");
 	}
 
 	public int getByteToTimeseekRewindSeconds() {

@@ -745,7 +745,7 @@ public class MediaVideo extends MediaLang implements Cloneable {
 		if (!is3d()) {
 			return false;
 		}
-		return switch (multiViewLayout.toLowerCase()) {
+		return switch (multiViewLayout.toLowerCase(Locale.ROOT)) {
 			case "overunderrt",
 				"oulf",
 				"ourf",
@@ -763,7 +763,7 @@ public class MediaVideo extends MediaLang implements Cloneable {
 		if (!is3d()) {
 			return false;
 		}
-		return switch (multiViewLayout.toLowerCase()) {
+		return switch (multiViewLayout.toLowerCase(Locale.ROOT)) {
 			case "overunderrt",
 				"oulf",
 				"ourf",
@@ -796,7 +796,7 @@ public class MediaVideo extends MediaLang implements Cloneable {
 			return null;
 		}
 
-		switch (multiViewLayout.toLowerCase()) {
+		switch (multiViewLayout.toLowerCase(Locale.ROOT)) {
 			case "overunderrt", "oulf", "top-bottom (left eye first)" -> {
 				return Mode3D.ABL;
 			}
