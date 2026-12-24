@@ -44,6 +44,10 @@ public class AuthService {
 	private static final String JWT_ISSUER = "UMS";
 
 	public static String signJwt(int id, String host) {
+		if (id == Integer.MAX_VALUE) {
+			return null;
+		}
+
 		try {
 			Algorithm algorithm = Algorithm.HMAC256(JWT_SECRET);
 			return JWT.create()
