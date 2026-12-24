@@ -573,7 +573,7 @@
 		<dependency>
 			<groupId>org.eclipse.jetty.ee10.websocket</groupId>
 			<artifactId>jetty-ee10-websocket-jakarta-server</artifactId>
-			<version>12.1.15</version>
+			<version>12.1.16</version>
 			<exclusions>
 				<exclusion>
 					<groupId>org.slf4j</groupId>
@@ -588,7 +588,7 @@
 		<dependency>
 			<groupId>org.eclipse.jetty.ee10</groupId>
 			<artifactId>jetty-ee10-servlet</artifactId>
-			<version>12.1.15</version>
+			<version>12.1.16</version>
 			<exclusions>
 				<exclusion>
 					<groupId>org.slf4j</groupId>
@@ -599,7 +599,7 @@
 		<dependency>
 			<groupId>org.eclipse.jetty.http2</groupId>
 			<artifactId>jetty-http2-server</artifactId>
-			<version>12.1.15</version>
+			<version>12.1.16</version>
 			<exclusions>
 				<exclusion>
 					<groupId>org.slf4j</groupId>
@@ -610,7 +610,7 @@
 		<dependency>
 			<groupId>org.eclipse.jetty</groupId>
 			<artifactId>jetty-client</artifactId>
-			<version>12.1.15</version>
+			<version>12.1.16</version>
 			<exclusions>
 				<exclusion>
 					<groupId>org.slf4j</groupId>
@@ -2236,7 +2236,7 @@
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.binaries}/libmediainfo.dylib" usetimestamp="true" />
 										<get src="https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp_macos" dest="${project.binaries}/osx/youtube-dl" usetimestamp="true" />
 										<get src="${project.binaries-base}/MediaInfo-License.html" dest="${project.binaries}/MediaInfo-License.html" usetimestamp="true" />
-										<get src="https://evermeet.cx/ffmpeg/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
+										<get src="https://www.universalmediaserver.com/binaries/osx/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-intel.zip" dest="${project.basedir}/target/ffmpeg-macos-intel"></unzip>
 
 										<!-- Copy FFmpeg binary -->
@@ -2727,7 +2727,7 @@
 										<!-- Download binaries -->
 										<get src="${project.binaries-base}/osx/dcraw" dest="${project.binaries}/osx/dcraw" usetimestamp="true" />
 
-										<get src="https://evermeet.cx/ffmpeg/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
+										<get src="https://www.universalmediaserver.com/binaries/osx/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-intel.zip" dest="${project.basedir}/target/ffmpeg-macos-intel"></unzip>
 
 										<!-- Copy FFmpeg binary -->
@@ -3634,7 +3634,7 @@
 										<mkdir dir="${project.binaries}/osx" />
 
 										<get src="${project.binaries-base}/osx/libmediainfo.dylib" dest="${project.basedir}/libmediainfo.dylib" usetimestamp="true" />
-										<get src="https://evermeet.cx/ffmpeg/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
+										<get src="https://www.universalmediaserver.com/binaries/osx/ffmpeg-8.1.2.zip" dest="${project.basedir}/target/ffmpeg-macos-intel.zip" usetimestamp="true" />
 										<unzip src="${project.basedir}/target/ffmpeg-macos-intel.zip" dest="${project.basedir}/target/ffmpeg-macos-intel"></unzip>
 										<copy file="${project.basedir}/target/ffmpeg-macos-intel/ffmpeg" tofile="${project.binaries}/osx/ffmpeg" overwrite="true" />
 
