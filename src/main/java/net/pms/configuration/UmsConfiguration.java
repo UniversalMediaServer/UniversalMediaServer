@@ -836,7 +836,7 @@ public class UmsConfiguration extends BaseConfiguration {
 
 		if ("".equals(getJwtSecret())) {
 			String randomUuid = UUID.randomUUID().toString();
-			setJwtSecret(randomUuid.substring(0, randomUuid.indexOf("-")));
+			setJwtSecret(randomUuid);
 		}
 	}
 
