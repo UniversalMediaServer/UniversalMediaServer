@@ -118,6 +118,7 @@ public abstract class StoreItem extends StoreResource {
 	 * The most recently requested time offset in seconds.
 	 */
 	private double lastStartPosition;
+	private long lastStartPositionTime;
 
 	private double lastTimeSeek = -1.0;
 
@@ -802,6 +803,14 @@ public abstract class StoreItem extends StoreResource {
 	 */
 	public void setLastStartPosition(double value) {
 		lastStartPosition = value;
+		lastStartPositionTime = System.currentTimeMillis();
+	}
+
+	/**
+	 * @return the system time when the most recent playback position was requested
+	 */
+	public long getLastStartPositionTime() {
+		return lastStartPositionTime;
 	}
 
 	public abstract InputStream getInputStream() throws IOException;
@@ -1169,7 +1178,7 @@ public abstract class StoreItem extends StoreResource {
 		} else {
 			for (StoreResource res : getParent().getChildren()) {
 				if (res instanceof StoreItem item && item.isResume() && item.getName().equals(getName())) {
-					item.resume.stop(getLastStartSystemTime(), (long) (mediaInfo.getDurationInSeconds() * 1000));
+					item.resume.stop(this, getLastStartSystemTime());
 					if (item.resume.isDone()) {
 						getParent().removeChild(res);
 						return null;

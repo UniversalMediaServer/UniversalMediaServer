@@ -100,10 +100,11 @@ public class ConnectedRenderers {
 		try {
 			// Attempt 1: try to recognize the renderer by its socket address from previous requests
 			renderer = getRendererBySocketAddress(ia);
+			boolean knownRenderer = renderer != null && renderer.isLoaded();
 
 			// If the renderer exists but isn't marked as loaded it means it's unrecognized
 			// by upnp and we still need to attempt http recognition here.
-			if (renderer == null || !renderer.isLoaded()) {
+			if (!knownRenderer) {
 				// Attempt 2: try to recognize the renderer by matching headers
 				renderer = getRendererConfigurationByHeaders(headers, ia);
 			}
@@ -128,6 +129,10 @@ public class ConnectedRenderers {
 						);
 						PMS.get().setRendererFound(renderer);
 					}
+				}
+			} else if (knownRenderer) {
+				if (LOGGER.isTraceEnabled()) {
+					LOGGER.trace("Using known media renderer \"{}\"", renderer.getRendererName());
 				}
 			} else if (LOGGER.isDebugEnabled()) {
 				LOGGER.debug("Recognized media renderer \"{}\"", renderer.getRendererName());
