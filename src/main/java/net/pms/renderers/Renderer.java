@@ -204,6 +204,9 @@ public class Renderer extends RendererDeviceConfiguration {
 		return account != null && account.getGroup() != null && account.getGroup().getId() != Integer.MAX_VALUE ? account.getGroup().getId() : 0;
 	}
 
+	/**
+	 * @return the account user ID, or 0
+	 */
 	public int getAccountUserId() {
 		return account != null && account.getUser() != null && account.getUser().getId() != Integer.MAX_VALUE ? account.getUser().getId() : 0;
 	}

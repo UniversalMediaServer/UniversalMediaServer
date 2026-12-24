@@ -133,7 +133,10 @@ public class PlayerApiServlet extends GuiHttpServlet {
 		}
 	}
 
-	protected int getLoggedInUserId(HttpServletRequest req) {
+	/**
+	 * @return the logged in user ID, or 0
+	 */
+	protected static int getLoggedInUserId(HttpServletRequest req) {
 		int userId;
 		Account account = AuthService.getAccountLoggedIn(req);
 		if (account == null) {
@@ -1088,7 +1091,10 @@ public class PlayerApiServlet extends GuiHttpServlet {
 			WebGuiRenderer renderer = getRenderer(req, data[2]);
 			if (renderer == null) {
 				respondUnauthorized(req, resp);
-			} else if (!renderer.havePermission(permissions)) {
+			} else if (
+				!renderer.havePermission(permissions) ||
+				renderer.getAccountUserId() != getLoggedInUserId(req)
+			) {
 				respondForbidden(req, resp);
 				return null;
 			}
