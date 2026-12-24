@@ -462,10 +462,12 @@ public class FormatConfiguration {
 			}
 
 			if (videoBitDepth > 0) {
-				if (miExtras != null && miExtras.get(MI_VBD) != null && !miExtras.get(MI_VBD).matcher(Integer.toString(videoBitDepth)).matches()) {
-					LOGGER.trace("Video Bit Depth value \"{}\" failed to match support line {}", videoBitDepth, supportLine);
-					return false;
-				} else if (!(renderer != null && renderer.isVideoBitDepthSupportedForAllFiletypes(videoBitDepth))) {
+				if (miExtras != null && miExtras.get(MI_VBD) != null) {
+					if (!miExtras.get(MI_VBD).matcher(Integer.toString(videoBitDepth)).matches()) {
+						LOGGER.trace("Video Bit Depth value \"{}\" failed to match support line {}", videoBitDepth, supportLine);
+						return false;
+					}
+				} else if (renderer != null && !renderer.isVideoBitDepthSupportedForAllFiletypes(videoBitDepth)) {
 					LOGGER.trace("The video bit depth \"{}\" is not supported for this filetype, or all filetypes", videoBitDepth);
 					return false;
 				}
@@ -751,6 +753,21 @@ public class FormatConfiguration {
 	}
 
 	public String getMatchedMIMEtype(String container, String videoCodec, String audioCodec) {
+		return getMatchedMIMEtype(container, videoCodec, audioCodec, 0);
+	}
+
+	/**
+	 * Like {@link #getMatchedMIMEtype(String, String, String)}, but also
+	 * checks the video bit depth against the "vbd" entries of the Supported
+	 * lines. Lines without "vbd" accept any bit depth.
+	 *
+	 * @param container the container
+	 * @param videoCodec the video codec
+	 * @param audioCodec the audio codec
+	 * @param videoBitDepth the video bit depth, or 0 if unknown
+	 * @return The MIME type or null if no match was found.
+	 */
+	public String getMatchedMIMEtype(String container, String videoCodec, String audioCodec, int videoBitDepth) {
 		return getMatchedMIMEtype(
 			container,
 			videoCodec,
@@ -761,7 +778,7 @@ public class FormatConfiguration {
 			0,
 			0,
 			0,
-			0,
+			videoBitDepth,
 			null,
 			null,
 			null,

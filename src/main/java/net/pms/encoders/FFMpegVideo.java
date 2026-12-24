@@ -554,7 +554,11 @@ public class FFMpegVideo extends Engine {
 						}
 					}
 
-					if ((defaultVideoTrack != null && defaultVideoTrack.getBitDepth() == 8) || !renderer.isVideoBitDepthSupportedForAllFiletypes(10)) {
+					if (
+						(defaultVideoTrack != null && defaultVideoTrack.getBitDepth() == 8) ||
+						!renderer.isVideoBitDepthSupportedForAllFiletypes(10) ||
+						!isVideoBitDepthSupportedInOutput(renderer, encodingFormat, defaultVideoTrack)
+					) {
 						transcodeOptions.add("-pix_fmt");
 						transcodeOptions.add("yuv420p");
 					}
@@ -2062,5 +2066,25 @@ public class FFMpegVideo extends Engine {
 		// Other containers could be added to this method to make it more complete. For now just return true for them.
 
 		return true;
+	}
+
+	/**
+	 * Some renderers play 10-bit video only in some codecs, for example 10-bit
+	 * HEVC but not 10-bit H.264, which they declare with "vbd" in the Supported
+	 * line of that codec.
+	 *
+	 * @return whether the renderer accepts the bit depth of the video in the
+	 *         format it is transcoded to.
+	 */
+	static boolean isVideoBitDepthSupportedInOutput(Renderer renderer, EncodingFormat encodingFormat, MediaVideo videoTrack) {
+		if (videoTrack == null || renderer.getFormatConfiguration() == null) {
+			return true;
+		}
+		return renderer.getFormatConfiguration().getMatchedMIMEtype(
+			encodingFormat.getTranscodingContainer(),
+			encodingFormat.getTranscodingVideoCodec(),
+			null,
+			videoTrack.getBitDepth()
+		) != null;
 	}
 }
