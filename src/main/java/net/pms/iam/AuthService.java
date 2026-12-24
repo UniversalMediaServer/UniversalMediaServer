@@ -49,7 +49,7 @@ public class AuthService {
 		}
 
 		try {
-			Algorithm algorithm = Algorithm.HMAC256(JWT_SECRET);
+			Algorithm algorithm = Algorithm.HMAC512(JWT_SECRET);
 			return JWT.create()
 				.withIssuer(JWT_ISSUER)
 				.withSubject(host)
@@ -85,7 +85,7 @@ public class AuthService {
 
 	public static boolean isValidToken(String token, String host) {
 		try {
-			Algorithm algorithm = Algorithm.HMAC256(JWT_SECRET);
+			Algorithm algorithm = Algorithm.HMAC512(JWT_SECRET);
 			JWTVerifier verifier = JWT.require(algorithm)
 				.withIssuer(JWT_ISSUER)
 				.withSubject(host)
