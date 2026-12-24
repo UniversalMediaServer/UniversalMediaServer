@@ -821,7 +821,7 @@ public class MediaStore extends StoreContainer {
 				return findResourceFromFile(resources, file, RealFolder.class);
 			}
 		}
-		String lcFilename = file.getName().toLowerCase();
+		String lcFilename = file.getName().toLowerCase(Locale.ROOT);
 		if (renderer.getUmsConfiguration().isArchiveBrowsing() && (lcFilename.endsWith(".zip") || lcFilename.endsWith(".cbz"))) {
 			return findResourceFromFile(resources, file, ZippedFile.class);
 		} else if (renderer.getUmsConfiguration().isArchiveBrowsing() && (lcFilename.endsWith(".rar") || lcFilename.endsWith(".cbr"))) {
@@ -887,7 +887,7 @@ public class MediaStore extends StoreContainer {
 		if (lcFilename == null) {
 			lcFilename = "";
 		} else {
-			lcFilename = lcFilename.toLowerCase();
+			lcFilename = lcFilename.toLowerCase(Locale.ROOT);
 		}
 		if (renderer.getUmsConfiguration().isArchiveBrowsing() && (lcFilename.endsWith(".zip") || lcFilename.endsWith(".cbz"))) {
 			return new ZippedFile(renderer, file);
