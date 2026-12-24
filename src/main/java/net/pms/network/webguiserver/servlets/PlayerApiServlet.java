@@ -829,6 +829,7 @@ public class PlayerApiServlet extends GuiHttpServlet {
 		media.addProperty("isDownload", renderer.havePermission(Permissions.WEB_PLAYER_DOWNLOAD) && CONFIGURATION.useWebPlayerDownload());
 		if (item.isFullyPlayedAware()) {
 			media.addProperty("fullyplayed", item.isFullyPlayed());
+			media.addProperty("isFullyPlayedMark", item.isFullyPlayedMark());
 		}
 		media.addProperty("hasMediaInfo", true);
 

@@ -48,3 +48,49 @@ test('should only ask for the page in the address of the Standalone Player', asy
 
   expect(asked).toEqual(['show/1'])
 })
+
+const imageBaseURL = 'https://image.tmdb.org/t/p/'
+const metadataOf = {
+  'a movie': { images: [{ posters: [{ file_path: '/poster', vote_average: 5 }] }], imageBaseURL },
+  'an episode': { poster: imageBaseURL + 'original/still' },
+  'an episode found by our API': { poster: imageBaseURL + 'w500/still' },
+}
+const image = (width: number) => ({
+  contentType: 'image/svg+xml',
+  body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width}"/>`,
+})
+
+for (const [name, metadata] of Object.entries(metadataOf)) {
+  test(`should show the fully played thumbnail as wide as the image of ${name}`, async ({ page }) => {
+    let isPlayed = false
+    await page.route(imageBaseURL + 'w500/*', route => route.fulfill(image(500)))
+    await page.route(imageBaseURL + 'original/*', route => route.fulfill(image(2000)))
+    await page.route('**/v1/api/player/thumbnail/**', route => route.fulfill(image(320)))
+    await page.route('**/v1/api/player/setFullyPlayed', async (route) => {
+      isPlayed = route.request().postDataJSON().fullyPlayed
+      await route.fulfill({ json: {} })
+    })
+    await page.route(/\/v1\/api\/player\/(browse|show)$/, route => route.fulfill({
+      json: {
+        goal: 'show',
+        breadcrumbs: [{ id: '0', name: 'root' }, { id: '', name: 'Video' }],
+        folders: [],
+        medias: [{ id: '1', name: 'Video', fullyplayed: isPlayed, isFullyPlayedMark: isPlayed, updateId: isPlayed ? '2' : '1', metadata }],
+      },
+    }))
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await page.goto('/player/show/1')
+
+    const poster = page.getByAltText(/poster|thumbnail/i)
+    const width = await poster.evaluate(async (element: HTMLImageElement) => {
+      await element.decode()
+      return element.clientWidth
+    })
+
+    await page.locator('.mantine-Breadcrumbs-root button').last().click()
+    await page.getByRole('menuitem', { name: 'Mark fully played' }).click()
+
+    await expect(poster).toHaveAttribute('src', /\/player\/thumbnail\/.+\/1\?update=2$/)
+    await expect(poster).toHaveJSProperty('clientWidth', width)
+  })
+}
