@@ -2,9 +2,30 @@
 
 ## [Unreleased]
 
+### General
+- Fix FFmpeg encoding a second video stream when filters are used (#6563) (thanks, @jkl16!)
+- Fix transcoding with framerates other than 23.976fps via MEncoder (#6578) (thanks, @jkl16!)
+- Fix web player support on iPhone (#6553) (thanks, @quatrecentdouze!)
+- Fix unused transcoding sessions being started during browsing (#6530) (thanks, @shivam-modi!)
+- Fix invalid timestamps being sent sometimes (thanks, @emincan2000!)
+- Fix frozen server in rare situations (#6528) (thanks, @quatrecentdouze!)
+- Fix tsMuxeR in macOS ARM builds (#5696)
+- Fix green bars when MEncoder transcodes 10-bit video (#6590) (thanks, @jkl16!)
+- Fix renderer detection, searches and uppercase file extensions when the language is Turkish (thanks, @fatihuzuntas!)
+
+### Security
+- Fix GHSA-8g6f-7ph6-v52v: CWE-862 (Missing Authorization) and CWE-639 (Authorization Bypass Through User-Controlled Key) (thanks for reporting, @Liam-G!)
+- Fix GHSA-m24j-rpwx-x9qw: CWE-287 (Improper Authentication) (thanks for reporting, @uc12!)
+- Fix GHSA-j6cp-c5j4-mq23: CWE-287 (Improper Authenticationº and CWE-326 (Inadequate Encryption Strength) (thanks for reporting, arpitjain099!)
+
+### Media players
+- Fix recognition of VLC for iOS
+- Fix transcoded video on Samsung 2019+ TVs (#6582) (thanks, @jkl16!)
+
 ### Dependencies
+- Bump `@types/lodash` from 4.17.27 to 4.17.28
 - Bump `@playwright/test` from 1.65.1 to 1.66.0 ([#6600](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6600))
-- Bump `awalsh128/cache-apt-pkgs-action` from 2.0.4 to 2.1.0 ([#6596](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6596))
+- Bump `awalsh128/cache-apt-pkgs-action` from 2.0.0 to 2.1.0 ([#6596](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6596))
 - Bump `axios` from 1.21.1 to 1.22.0 ([#6572](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6572))
 - Bump `org.eclipse.jetty:jetty-client` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
 - Bump `org.eclipse.jetty.ee10:jetty-ee10-servlet` from 12.1.15 to 12.1.16 ([#6595](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6595))
