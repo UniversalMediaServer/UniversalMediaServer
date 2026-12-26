@@ -135,7 +135,7 @@ public class Messages {
 			JsonObject jsonObject = new JsonObject();
 			while (i18nKeys.hasMoreElements()) {
 				String key = i18nKeys.nextElement();
-				String value = resourceBundle.getString(key);
+				String value = getString(key, resourceBundle);
 				jsonObject.addProperty(key, value);
 			}
 			return jsonObject.toString();
@@ -160,7 +160,7 @@ public class Messages {
 			Enumeration<String> i18nKeys = rb.getKeys();
 			while (i18nKeys.hasMoreElements()) {
 				String key = i18nKeys.nextElement();
-				String value = rb.getString(key);
+				String value = getString(key, rb);
 				jsonObject.addProperty(key, value);
 			}
 		} catch (Exception e) {
@@ -206,10 +206,49 @@ public class Messages {
 	@Nonnull
 	private static String getString(String key, ResourceBundle rb) {
 		try {
-			return rb.getString(key);
+			String value = rb.getString(key);
+			// Keep complete translations intact while translators migrate to notes only.
+			if (value.startsWith("<html>") || value.isBlank()) {
+				return value;
+			}
+			String defaultValue = getTooltipDefault(key, rb);
+			if (defaultValue == null) {
+				return value;
+			}
+			return rb.getString("TooltipDefaultNotes").replace("%1$s", defaultValue).replace("%2$s", value);
 		} catch (MissingResourceException e) {
 			return '!' + key + '!';
 		}
+	}
+
+	private static String getTooltipDefault(String key, ResourceBundle rb) {
+		return switch (key) {
+			case "AValue90Recommended" -> "90";
+			case "AddsInformationAboutSelectedSubtitles" -> rb.getString("TooltipBasic");
+			case "AnExplanationDefaultValueAudio" -> rb.getString("TooltipAudioSubtitles");
+			case "AutomaticSettingServeBestQuality" -> rb.getString("TooltipAutomatic");
+			case "AutomaticWiredOrWireless" -> rb.getString("TooltipAutomaticNetwork");
+			case "CanDegradeQuality", "DisablesAutomaticDetection", "FlattenFoldersTooltip",
+				"IfEnabledEngineNameDisplayed", "IfEnabledFilesWillAppear",
+				"IfEnabledThreeNewVirtual", "ThisMakesBrowsingSlower", "ThisOptionLossless",
+				"ThisOptionLosslessNotBest", "ThisOptionLosslessUnstable",
+				"TreatMultipleSymbolicLinks", "WhenSettingDisabledFfmpeg" -> rb.getString("TooltipDisabled");
+			case "DnsResolutionTimeoutEnabledTooltip", "HttpTimeoutEnabledTooltip" -> rb.getString("TooltipOff");
+			case "IfEnabledExternalSubtitlesAlways", "IfEnabledExternalSubtitlesPrioritized",
+				"IfEnabledFilesWillOrdered", "IfEnabledWontModifySubtitlesStyling",
+				"ItSetsOptimalBandwidth", "MediaLibraryFolderWillAvailable", "ThisControlsWhetherUmsTry",
+				"ThisOptionLosslessVeryStable", "UsesInformationApiAllowBrowsing",
+				"WhenEnabledMuxesDvd", "WhenEnabledPartiallyWatchVideo" -> rb.getString("TooltipEnabled");
+			case "IfNumberItemsFolderExceeds" -> "10000";
+			case "RecommendationIsAuto" -> "\"auto\"";
+			case "TheNumberGpuThreads" -> "\"1\"";
+			case "ThisMayIncreaseAudioQuality", "WhenEnabledDoNotTrancode",
+				"WhenEnabledUmsProfileName" -> rb.getString("TooltipFalse");
+			case "UsingSettingHigherThan200" -> "200";
+			case "YouCanRearrangeOrderAudio", "YouCanRearrangeOrderSubtitles" -> rb.getString("TooltipLanguageOrder");
+			case "YouFindListSupportedCharacter" -> rb.getString("TooltipAutoDetect");
+			default -> null;
+		};
 	}
 
 	/**
