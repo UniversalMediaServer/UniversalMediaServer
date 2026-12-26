@@ -17,6 +17,7 @@
 import { useSessionStorage } from '@mantine/hooks'
 import axios, { AxiosError, AxiosResponse } from 'axios'
 import { ReactNode, useEffect, useState } from 'react'
+import { useMatch } from 'react-router'
 import videojs from 'video.js'
 
 import PlayerContext from '../contexts/player-context'
@@ -27,8 +28,9 @@ import { showError, showWarning } from '../utils/notifications'
 import { PlayerRemoteAction } from '../services/player-service'
 
 const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18n: I18nInterface, session: SessionInterface }) => {
-  const [reqId, setReqId] = useState('0')
-  const [reqType, setReqType] = useState('browse')
+  const match = useMatch('/player/:req/:id')
+  const [reqId, setReqId] = useState(match?.params.id || '0')
+  const [reqType, setReqType] = useState(match?.params.req || 'browse')
   const [askingUuid, setAskingUuid] = useState<boolean>(false)
   const [uuid] = useSessionStorage<string>({
     key: 'player',
