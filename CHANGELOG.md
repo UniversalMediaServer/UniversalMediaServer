@@ -6,6 +6,7 @@
 - Fix FFmpeg encoding a second video stream when filters are used (#6563) (thanks, @jkl16!)
 - Fix transcoding with framerates other than 23.976fps via MEncoder (#6578) (thanks, @jkl16!)
 - Fix web player support on iPhone (#6553) (thanks, @quatrecentdouze!)
+- Fix web player changing page on reload (#6560) (thanks, @searchformyusername!)
 - Fix unused transcoding sessions being started during browsing (#6530) (thanks, @shivam-modi!)
 - Fix invalid timestamps being sent sometimes (thanks, @emincan2000!)
 - Fix frozen server in rare situations (#6528) (thanks, @quatrecentdouze!)
@@ -21,6 +22,10 @@
 ### Media players
 - Fix recognition of VLC for iOS
 - Fix transcoded video on Samsung 2019+ TVs (#6582) (thanks, @jkl16!)
+
+### Translation updates via Crowdin
+- Russian (64%) (thanks, Vlad X!)
+- Swedish (99%) (thanks, Jonatan Nyberg!)
 
 ### Dependencies
 - Bump `@types/lodash` from 4.17.27 to 4.17.28
