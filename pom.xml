@@ -2494,7 +2494,7 @@
 										<get src="${project.binaries-base}/osx/10.15/mplayer" dest="${project.binaries}/osx/10.15/mplayer" usetimestamp="true" />
 
 										<get src="https://github.com/justdan96/tsMuxer/releases/download/2.7.0/tsMuxer-2.7.0-mac.zip" dest="${project.basedir}/target/tsmuxer-macos-arm.zip" usetimestamp="true" />
-										<unzip src="${project.basedir}/target/tsmuxer-macos-arm.zip" dest="${project.basedir}/target"></unzip>
+										<unzip src="${project.basedir}/target/tsmuxer-macos-arm.zip" dest="${project.binaries}/osx/arm"></unzip>
 
 										<!-- MediaInfo library needs to be in the standard library path to be found -->
 										<copy file="${project.binaries}/libmediainfo.dylib" todir="${project.basedir}" />
