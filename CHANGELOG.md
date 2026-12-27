@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [15.11.1](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.0...15.11.1) (2026-12-27)
+
 ### General
 - Fix FFmpeg encoding a second video stream when filters are used (#6563) (thanks, @jkl16!)
 - Fix transcoding with framerates other than 23.976fps via MEncoder (#6578) (thanks, @jkl16!)
