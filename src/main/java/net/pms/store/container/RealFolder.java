@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.sql.Connection;
 import net.pms.database.MediaDatabase;
 import net.pms.database.MediaTableAudioMetadata;
-import net.pms.dlna.DLNAThumbnail;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.formats.Format;
 import net.pms.formats.FormatFactory;
@@ -31,7 +30,6 @@ import net.pms.platform.PlatformUtils;
 import net.pms.renderers.Renderer;
 import net.pms.store.SystemFileResource;
 import net.pms.store.SystemFilesHelper;
-import net.pms.store.ThumbnailStore;
 import net.pms.util.ProcessUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -155,26 +153,18 @@ public class RealFolder extends VirtualFolder implements SystemFileResource {
 	}
 
 	/**
-	 * Stores a cover as folder.<EXT> inside this directory.
+	 * Stores the assigned artwork next to the folder's media files.
 	 */
-	public File writeCoverFile(DLNAThumbnail thumbnail) throws IOException {
-		return SystemFilesHelper.storeThumbnail(directory, "folder", thumbnail);
+	public File writeCoverFile(byte[] artwork) throws IOException {
+		return SystemFilesHelper.storeFolderThumbnail(directory, artwork, renderer.getUmsConfiguration().getFolderThumbnailNames());
 	}
 
 	@Override
 	public DLNAThumbnailInputStream getThumbnailInputStream() throws IOException {
-		File cachedThumbnail = SystemFilesHelper.getFolderThumbnail(directory, renderer.getUmsConfiguration().getFolderThumbnailNames());
-
-		DLNAThumbnailInputStream result = null;
-		try {
-			if (cachedThumbnail != null) {
-				result = ThumbnailStore.getThumbnailInputStreamForFile(cachedThumbnail);
-			} else if (getMediaInfo() != null && getMediaInfo().getThumbnail() != null) {
-				result = getMediaInfo().getThumbnailInputStream();
-			}
-		} catch (IOException e) {
-			LOGGER.debug("An error occurred while getting thumbnail for \"{}\", using generic thumbnail instead: {}", getName(), e.getMessage());
-			LOGGER.trace("", e);
+		DLNAThumbnailInputStream result = SystemFilesHelper.openThumbnail(SystemFilesHelper.getFolderThumbnails(
+			directory, renderer.getUmsConfiguration().getFolderThumbnailNames()));
+		if (result == null && getMediaInfo() != null) {
+			result = getMediaInfo().getThumbnailInputStream();
 		}
 		return result != null ? result : super.getThumbnailInputStream();
 	}

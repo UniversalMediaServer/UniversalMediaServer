@@ -275,6 +275,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 			},
 			new int[]{TEXTS, FILES}
 		);
+		albumFolder.setAudioAlbumDepth(1);
 		vfAudio.addChild(albumFolder);
 		genreFolder = new MediaLibraryFolder(
 			renderer,
@@ -296,6 +297,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 			},
 			new int[]{TEXTS, TEXTS, FILES}
 		);
+		mlf6.setAudioAlbumDepth(2);
 		vfAudio.addChild(mlf6);
 		MediaLibraryFolder mlf7 = new MediaLibraryFolder(
 			renderer,
@@ -308,6 +310,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 			},
 			new int[]{TEXTS, TEXTS, TEXTS, FILES}
 		);
+		mlf7.setAudioAlbumDepth(3);
 		vfAudio.addChild(mlf7);
 		MediaLibraryFolder audioByDate = new MediaLibraryFolder(
 			renderer,
@@ -331,6 +334,7 @@ public class MediaLibrary extends MediaLibraryAbstract {
 			},
 			new int[]{TEXTS, TEXTS, TEXTS, FILES}
 		);
+		mlf8.setAudioAlbumDepth(3);
 		vfAudio.addChild(mlf8);
 		addChild(vfAudio);
 	}

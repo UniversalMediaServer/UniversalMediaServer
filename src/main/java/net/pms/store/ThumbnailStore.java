@@ -235,7 +235,9 @@ public class ThumbnailStore {
 		}
 	}
 
-	/** Downloads a series poster only when its thumbnail is requested. */
+	/**
+	 * Downloads a series poster only when its thumbnail is requested.
+	 */
 	public static void resolveLocalizedSeriesPoster(TvSeriesMetadata metadata) {
 		resolveLocalizedSeriesPoster(metadata, (uri, seriesId) ->
 			getIdForTvSeries(JavaHttpClient.getThumbnail(uri), seriesId, ThumbnailSource.TMDB_LOC));
@@ -547,6 +549,10 @@ public class ThumbnailStore {
 			}
 		}
 		return generated;
+	}
+
+	static void invalidateFileThumbnail(File file) {
+		FILE_THUMBNAIL_IDS.remove(file.getAbsolutePath());
 	}
 
 	/**
