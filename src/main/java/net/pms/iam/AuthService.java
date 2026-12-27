@@ -44,8 +44,12 @@ public class AuthService {
 	private static final String JWT_ISSUER = "UMS";
 
 	public static String signJwt(int id, String host) {
+		if (id == Integer.MAX_VALUE) {
+			return null;
+		}
+
 		try {
-			Algorithm algorithm = Algorithm.HMAC256(JWT_SECRET);
+			Algorithm algorithm = Algorithm.HMAC512(JWT_SECRET);
 			return JWT.create()
 				.withIssuer(JWT_ISSUER)
 				.withSubject(host)
@@ -81,7 +85,7 @@ public class AuthService {
 
 	public static boolean isValidToken(String token, String host) {
 		try {
-			Algorithm algorithm = Algorithm.HMAC256(JWT_SECRET);
+			Algorithm algorithm = Algorithm.HMAC512(JWT_SECRET);
 			JWTVerifier verifier = JWT.require(algorithm)
 				.withIssuer(JWT_ISSUER)
 				.withSubject(host)
@@ -123,9 +127,10 @@ public class AuthService {
 
 	public static Account getAccountLoggedIn(HttpServletRequest req) {
 		String authHeader = req.getHeader("Authorization");
-		if (!isEnabled() ||
+		if (
+			!isEnabled() ||
 			(authHeader == null && req.getRemoteAddr().equals(req.getLocalAddr()) && isLocalhostAsAdmin())
-			) {
+		) {
 			return AccountService.getFakeAdminAccount();
 		}
 		if (authHeader == null) {

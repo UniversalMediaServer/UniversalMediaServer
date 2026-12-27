@@ -842,9 +842,10 @@ public class UmsConfiguration extends BaseConfiguration {
 		//TODO: The line below should be removed once all calls to Locale.getDefault() is replaced with PMS.getLocale()
 		Locale.setDefault(getLanguageLocale());
 
-		if ("".equals(getJwtSecret())) {
+		// JWT secrets used to be 8 characters, this will migrate them to 128-bit UUIDs
+		if ("".equals(getJwtSecret()) || getJwtSecret().length() == 8) {
 			String randomUuid = UUID.randomUUID().toString();
-			setJwtSecret(randomUuid.substring(0, randomUuid.indexOf("-")));
+			setJwtSecret(randomUuid);
 		}
 	}
 
@@ -5457,7 +5458,7 @@ public class UmsConfiguration extends BaseConfiguration {
 	}
 
 	public boolean isWebPlayerAllowEmptyPin() {
-		return getBoolean(KEY_WEB_PLAYER_ALLOW_EMPTY_PIN, true);
+		return getBoolean(KEY_WEB_PLAYER_ALLOW_EMPTY_PIN, false);
 	}
 
 	public boolean useWebPlayerControls() {
@@ -6150,7 +6151,7 @@ public class UmsConfiguration extends BaseConfiguration {
 		jObj.addProperty(KEY_WEB_GUI_ON_START, true);
 		jObj.addProperty(KEY_WEB_GUI_PORT, DEFAULT_WEB_GUI_PORT);
 		jObj.addProperty(KEY_WEB_GUI_SHOW_USERS, false);
-		jObj.addProperty(KEY_WEB_PLAYER_ALLOW_EMPTY_PIN, true);
+		jObj.addProperty(KEY_WEB_PLAYER_ALLOW_EMPTY_PIN, false);
 		jObj.addProperty(KEY_WEB_PLAYER_AUTH, true);
 		jObj.addProperty(KEY_WEB_PLAYER_CONTROLS, true);
 		jObj.addProperty(KEY_WEB_PLAYER_DOWNLOAD, true);

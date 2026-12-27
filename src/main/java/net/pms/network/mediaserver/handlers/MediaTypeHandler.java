@@ -1,5 +1,6 @@
 package net.pms.network.mediaserver.handlers;
 
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -26,7 +27,7 @@ public class MediaTypeHandler {
 			String propertyValue = matcher.group("val");
 			LOGGER.trace("upnp:class is {}", propertyValue);
 			if (propertyValue != null) {
-				propertyValue = propertyValue.toLowerCase();
+				propertyValue = propertyValue.toLowerCase(Locale.ROOT);
 				// More specific types must be checked first
 				if (propertyValue.startsWith("object.item.audioitem")) {
 					return DbIdMediaType.TYPE_AUDIO;
