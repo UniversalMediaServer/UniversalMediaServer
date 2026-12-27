@@ -27,6 +27,7 @@ import net.pms.io.ProcessWrapperImpl;
 import net.pms.media.MediaInfo;
 import net.pms.network.HTTPResource;
 import net.pms.renderers.Renderer;
+import net.pms.store.ResourceVariant;
 import net.pms.store.StoreItem;
 import net.pms.util.PlayerUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -185,6 +186,15 @@ public class FFmpegAudio extends FFMpegVideo {
 				cmdList.add("-f");
 				cmdList.add("wav");
 			}
+		} else if (encodingFormat.isTranscodeToOGG() || encodingFormat.isTranscodeToFLAC()) {
+			if (!customFFmpegAudioOptions.contains("-c:a ") && !customFFmpegAudioOptions.contains("-acodec ")) {
+				cmdList.add("-c:a");
+				cmdList.add(encodingFormat.isTranscodeToOGG() ? "libvorbis" : "flac");
+			}
+			if (!customFFmpegAudioOptions.contains("-f ")) {
+				cmdList.add("-f");
+				cmdList.add(encodingFormat.isTranscodeToOGG() ? "ogg" : "flac");
+			}
 		} else { // default: LPCM
 			if (!customFFmpegAudioOptions.contains("-f ")) {
 				cmdList.add("-f");
@@ -263,6 +273,9 @@ public class FFmpegAudio extends FFMpegVideo {
 
 	@Override
 	public boolean isCompatible(EncodingFormat encodingFormat) {
+		if (encodingFormat.isTranscodeToOGG() || encodingFormat.isTranscodeToFLAC()) {
+			return ResourceVariantTranscoder.supports(this, ResourceVariant.fromEncodingFormat(encodingFormat));
+		}
 		return encodingFormat.isAudioFormat();
 	}
 

@@ -159,7 +159,10 @@ public class MacProgramPaths extends PlatformProgramPaths {
 		}
 		youtubeDlInfo = new ExternalProgramInfo("youtube-dl", ProgramExecutableType.BUNDLED);
 		youtubeDlInfo.setPath(ProgramExecutableType.BUNDLED, youtubeDl);
-		youtubeDl = FileUtil.findExecutableInOSPath(Paths.get("youtube-dl"));
+		youtubeDl = FileUtil.findExecutableInOSPath(Paths.get("yt-dlp"));
+		if (youtubeDl == null) {
+			youtubeDl = FileUtil.findExecutableInOSPath(Paths.get("youtube-dl"));
+		}
 		if (youtubeDl != null) {
 			flacInfo.setPath(ProgramExecutableType.INSTALLED, youtubeDl);
 		}
