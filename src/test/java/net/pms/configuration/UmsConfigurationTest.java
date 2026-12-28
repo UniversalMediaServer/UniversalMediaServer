@@ -111,6 +111,24 @@ public class UmsConfigurationTest {
 	}
 
 	@Test
+	public void testDatabaseBackupCanBeDisabled() {
+		assertTrue(configuration.isDatabaseBackupEnabled());
+		configuration.getConfiguration().setProperty("database_backup_enabled", false);
+		assertFalse(configuration.isDatabaseBackupEnabled());
+	}
+
+	@Test
+	public void testDatabaseBackupIntervalUsesPositiveHours() {
+		assertEquals(24, configuration.getDatabaseBackupIntervalHours());
+		configuration.getConfiguration().setProperty("database_backup_interval_hours", 6);
+		assertEquals(6, configuration.getDatabaseBackupIntervalHours());
+		configuration.getConfiguration().setProperty("database_backup_interval_hours", 0);
+		assertEquals(24, configuration.getDatabaseBackupIntervalHours());
+		configuration.getConfiguration().setProperty("database_backup_interval_hours", "invalid");
+		assertEquals(24, configuration.getDatabaseBackupIntervalHours());
+	}
+
+	@Test
 	public void testDefaults() {
 		assertNull(configuration.getLanguageRawString(), "getLanguageRawStringDefault");
 		configuration.setLanguage((Locale) null);
