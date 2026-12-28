@@ -17,6 +17,7 @@
 package net.pms.media.codec.video;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -96,7 +97,7 @@ public class H264 {
 		if (profile == null) {
 			return 255;
 		}
-		return switch (profile.toLowerCase()) {
+		return switch (profile.toLowerCase(Locale.ROOT)) {
 			case "cavlc 4:4:4 intra" -> 44;
 			case "baseline" -> 66;
 			case "main" -> 77;

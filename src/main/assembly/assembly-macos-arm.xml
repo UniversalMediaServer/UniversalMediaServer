@@ -25,6 +25,7 @@
 			<fileMode>0755</fileMode>
 			<includes>
 				<include>ffmpeg</include>
+				<include>tsMuxeR</include>
 			</includes>
 		</fileSet>
 
@@ -38,7 +39,6 @@
 				<include>flac</include>
 				<include>mencoder</include>
 				<include>mplayer</include>
-				<include>tsMuxeR</include>
 			</includes>
 		</fileSet>
 
