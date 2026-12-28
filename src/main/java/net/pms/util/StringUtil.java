@@ -52,6 +52,7 @@ import org.xml.sax.SAXException;
 public class StringUtil {
 	private static final Logger LOGGER = LoggerFactory.getLogger(StringUtil.class);
 	private static final int[] MULTIPLIER = new int[] {3600, 60, 1};
+	private static final Pattern SECONDS_PRECISION = Pattern.compile("(?:\\.(\\d+))?f$");
 	public static final String SEC_TIME_FORMAT = "%02d:%02d:%02.0f";
 	public static final String DURATION_TIME_FORMAT = "%02d:%02d:%05.2f";
 	public static final String DLNA_DURATION_FORMAT = "%01d:%02d:%06.3f";
@@ -125,11 +126,16 @@ public class StringUtil {
 	 * @return The converted {@link String}.
 	 */
 	public static String convertTimeToString(double d, String timeFormat) {
+		// Round to the precision of the seconds field first so it carries into the minutes instead of showing 60
+		Matcher matcher = SECONDS_PRECISION.matcher(timeFormat);
+		int precision = matcher.find() && matcher.group(1) != null ? Integer.parseInt(matcher.group(1)) : 6;
+		long scale = Math.round(Math.pow(10, precision));
+		long units = Math.round(d * scale);
 		StringBuilder sb = new StringBuilder();
 		try (Formatter formatter = new Formatter(sb, Locale.US)) {
-			double s = d % 60;
-			int h = (int) (d / 3600);
-			int m = ((int) (d / 60)) % 60;
+			double s = (double) (units % (60 * scale)) / scale;
+			int h = (int) (units / (3600 * scale));
+			int m = (int) (units / (60 * scale) % 60);
 			formatter.format(timeFormat, h, m, s);
 		}
 
@@ -152,9 +158,11 @@ public class StringUtil {
 			hours = 0;
 			minutes = 0;
 		} else {
-			seconds = duration % 60;
-			hours = (int) (duration / 3600);
-			minutes = ((int) (duration / 60)) % 60;
+			// Round to the displayed milliseconds first so the seconds carry instead of showing 60
+			long millis = Math.round(duration * 1000);
+			seconds = (millis % 60000) / 1000.0;
+			hours = (int) (millis / 3600000);
+			minutes = (int) (millis / 60000 % 60);
 		}
 		if (hours > 99999) {
 			// As per DLNA standard

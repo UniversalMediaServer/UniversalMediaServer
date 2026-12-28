@@ -97,8 +97,12 @@ public final class AudioBroadcastSearch {
 			return null;
 		}
 		String structure = matcher.replaceAll("p");
-		if (!supported || !CONJUNCTION.matcher(structure).matches() || structure.chars().filter(character -> character == 'p' || character == 'P').count() != (title == null ? 1 : 2) ||
-				!hasBalancedParentheses(structure)) {
+		if (
+			!supported ||
+			!CONJUNCTION.matcher(structure).matches() ||
+			structure.chars().filter(character -> character == 'p' || character == 'P').count() != (title == null ? 1 : 2) ||
+			!hasBalancedParentheses(structure)
+		) {
 			throw new ContentDirectoryException(UNSUPPORTED_SEARCH_CRITERIA, "Unsupported audio broadcast search criteria");
 		}
 		return new AudioBroadcastSearch(request, title, exactTitle);
@@ -164,9 +168,16 @@ public final class AudioBroadcastSearch {
 		for (StoreResource child : store.getResources(container.getResourceId(), true)) {
 			if (child instanceof StoreContainer folder) {
 				// The media library already lists indexed playlists. Do not walk the shared filesystem.
-				if (isAudioAddictBroadcastFolder(folder) || folder instanceof MediaLibrary || folder instanceof PlaylistFolder || folder instanceof UmsPlaylist ||
-						folder.getClass() == StoreContainer.class || folder instanceof VirtualFolder && !(folder instanceof RealFolder) ||
-						containsPlaylistLibrary(folder, store.getMediaLibrary())) {
+				if (
+					isAudioAddictBroadcastFolder(folder) ||
+					folder instanceof MediaLibrary ||
+					folder instanceof PlaylistFolder ||
+					folder instanceof UmsPlaylist ||
+					folder.getClass() == StoreContainer.class ||
+					folder instanceof VirtualFolder &&
+					!(folder instanceof RealFolder) ||
+					containsPlaylistLibrary(folder, store.getMediaLibrary())
+				) {
 					collect(store, folder, playlists, channels, matches);
 				}
 			} else if (child instanceof StoreItem item && isMatchingBroadcast(store, item) && isNewChannel(item, channels)) {

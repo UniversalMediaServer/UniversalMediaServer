@@ -295,6 +295,7 @@ class MediaServerVariantResponseTest {
 			@Override
 			public InputStream getInputStream(Range range) {
 				assertFalse(range instanceof ByteRange);
+				opens.incrementAndGet();
 				requestedRange.set(range);
 				return new ByteArrayInputStream(CONTENT);
 			}
@@ -309,6 +310,11 @@ class MediaServerVariantResponseTest {
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
 		assertDidlResource("*", "");
+		var head = request("HEAD", "Range", "bytes=0-");
+		assertEquals(200, head.statusCode());
+		assertEquals("video/mpeg", head.headers().firstValue("Content-Type").orElseThrow());
+		assertEquals(0, head.body().length);
+		assertEquals(0, opens.get());
 		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
 			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");
 			assertEquals(200, response.statusCode());
@@ -318,6 +324,7 @@ class MediaServerVariantResponseTest {
 			assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=00;"));
 			assertArrayEquals(CONTENT, response.body());
 		}
+		assertEquals(2, opens.get());
 
 		media.setMediaParser("TEST");
 		renderer.getConfiguration().setProperty("TranscodedVideoFileSize", 12345);

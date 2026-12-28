@@ -2177,7 +2177,7 @@ public class FileUtil {
 	}
 
 	public static boolean isFileRelevant(File f, UmsConfiguration configuration) {
-		String fileName = f.getName().toLowerCase();
+		String fileName = f.getName().toLowerCase(Locale.ROOT);
 		return (
 			(
 				configuration.isArchiveBrowsing() &&

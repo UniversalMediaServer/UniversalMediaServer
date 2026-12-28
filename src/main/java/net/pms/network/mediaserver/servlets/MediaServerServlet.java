@@ -302,13 +302,11 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			}
 			return;
 		}
-		// A response message was constructed; convert it to data ready to be
-		// sent.
+		// A response message was constructed; convert it to data ready to be sent.
 		byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
 		resp.setContentLength(bytes.length);
 		resp.setStatus(code);
-		// HEAD requests only require headers to be set, no need to set
-		// contents.
+		// HEAD requests only require headers to be set, no need to set contents.
 		if (!HEAD.equalsIgnoreCase(req.getMethod())) {
 			// Not a HEAD request, so set the contents of the response.
 			try (OutputStream os = resp.getOutputStream()) {
@@ -349,10 +347,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// mean no content, HttpExchange use the -1 value for it.
 				contentLength = -1;
 			} else if (cLoverride > -1 && cLoverride != StoreResource.TRANS_SIZE) {
-				// Since PS3 firmware 2.50, it is wiser not to send an arbitrary
-				// Content-Length,
-				// as the PS3 will display a network error and request the last
-				// seconds of the
+				// Since PS3 firmware 2.50, it is wiser not to send an arbitrary Content-Length,
+				// as the PS3 will display a network error and request the last seconds of the
 				// transcoded video. Better to send no Content-Length at all.
 				contentLength = cLoverride;
 			} else if (cLoverride == -1) {
@@ -521,8 +517,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					String rendition = filename.replace("hls/", "").replace(".m3u8", "");
 					if (HlsHelper.getByKey(rendition) != null) {
 						String baseUrl = MediaServerRequest.getMediaURL(renderer.getUUID()).toString();
-						respond(req, resp, HlsHelper.getHLSm3u8ForRendition(item, renderer, baseUrl, rendition), 200,
-							HTTPResource.HLS_TYPEMIME);
+						respond(req, resp, HlsHelper.getHLSm3u8ForRendition(item, renderer, baseUrl, rendition), 200, HTTPResource.HLS_TYPEMIME);
 					} else {
 						respondNotFound(req, resp);
 					}
@@ -550,8 +545,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// HLS start m3u8 file
 				if (contentFeatures != null) {
 					// only time seek, transcoded
-					resp.setHeader("ContentFeatures.DLNA.ORG",
-						"DLNA.ORG_OP=10;DLNA.ORG_CI=01;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+					resp.setHeader("ContentFeatures.DLNA.ORG", "DLNA.ORG_OP=10;DLNA.ORG_CI=01;DLNA.ORG_FLAGS=01700000000000000000000000000000");
 
 					if (item.getMediaInfo() != null && item.getMediaInfo().getDurationInSeconds() > 0) {
 						String durationStr = String.format(Locale.ENGLISH, "%.3f", item.getMediaInfo().getDurationInSeconds());
@@ -583,8 +577,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				DLNAImageProfile imageProfile = ImagesUtil.parseImageRequest(filename, null);
 				if (imageProfile == null) {
-					// Parsing failed for some reason, we'll have to pick a
-					// profile
+					// Parsing failed for some reason, we'll have to pick a profile
 					if (item.getMediaInfo().getImageInfo() != null && item.getMediaInfo().getImageInfo().getFormat() != null) {
 						imageProfile = switch (item.getMediaInfo().getImageInfo().getFormat()) {
 							case GIF -> DLNAImageProfile.GIF_LRG;
@@ -628,8 +621,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					}
 				} catch (IOException ie) {
 					respondUnsupportedMediaType(req, resp);
-					LOGGER.debug("Could not send image \"{}\": {}", item.getName(),
-						ie.getMessage() != null ? ie.getMessage() : ie.getClass().getSimpleName());
+					LOGGER.debug("Could not send image \"{}\": {}", item.getName(), ie.getMessage() != null ? ie.getMessage() : ie.getClass().getSimpleName());
 					LOGGER.trace("", ie);
 					return;
 				}
@@ -640,10 +632,8 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				}
 				// This is a request for a regular file.
 
-				// If range has not been initialized yet and the LibraryResource
-				// has its
-				// own start and end defined, initialize range with those values
-				// before
+				// If range has not been initialized yet and the LibraryResource has its
+				// own start and end defined, initialize range with those values before
 				// requesting the input stream.
 				TimeRange splitRange = item.getSplitRange();
 
@@ -667,15 +657,18 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Ignore ByteRangeRequests while media is transcoded
 				if (!ignoreTranscodeByteRangeRequests || totalsize != StoreResource.TRANS_SIZE ||
 					(ignoreTranscodeByteRangeRequests && range.getStart() == 0 && totalsize == StoreResource.TRANS_SIZE)) {
-					if (item.isTranscoded() && renderer.isTranscodeSeekByTimeExclusive() &&
+					if (
+						item.isTranscoded() &&
+						renderer.isTranscodeSeekByTimeExclusive() &&
 						((timeseekrange.getStart() != null && timeseekrange.getStart() > 0) ||
-							(timeseekrange.getEnd() != null && timeseekrange.getEnd() > 0))) {
-						// ensure that we ignore any byte ranges from a renderer
-						// that is seek-by-time exclusive
+						(timeseekrange.getEnd() != null && timeseekrange.getEnd() > 0))
+					) {
+						// ensure that we ignore any byte ranges from a renderer that is seek-by-time exclusive
 						range.setStart(0L);
 						range.setEnd(0L);
 					}
 					try {
+						boolean headRequest = HEAD.equalsIgnoreCase(req.getMethod());
 						IcyMetadataSource icyMetadataSource = null;
 						if ("1".equals(req.getHeader("Icy-MetaData")) && item instanceof IcyMetadataSource icySource &&
 							icySource.isIcyMetadataEnabled()) {
@@ -693,10 +686,10 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 							// the stream.
 							int metaInt = icyMetadataSource.getIcyMetaInt();
 							resp.setHeader("icy-metaint", Integer.toString(metaInt));
-							inputStream = icyMetadataSource.getIcyInputStream(metaInt);
+							inputStream = headRequest ? InputStream.nullInputStream() : icyMetadataSource.getIcyInputStream(metaInt);
 						} else {
-							inputStream = item.getInputStream(
-								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()));
+							inputStream = getMediaInputStream(item,
+								Range.create(range.getStart(), range.getEnd(), timeseekrange.getStart(), timeseekrange.getEnd()), headRequest);
 						}
 					} catch (IOException ie) {
 						LOGGER.error("Cannot open the source of \"{}\": {}", item.getDisplayName(), ie.getMessage());
@@ -716,7 +709,6 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						range.setStart(0L);
 						range.setEnd(0L);
 					}
-
 					if (item.isResume()) {
 						// Update range to possibly adjusted resume time
 						timeseekrange.setStart(item.getResume().getTimeOffset() / (double) 1000);
@@ -778,8 +770,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 
 				if (inputStream == null) {
 					if (!ignoreTranscodeByteRangeRequests) {
-						// No inputStream indicates that transcoding / remuxing
-						// probably crashed.
+						// No inputStream indicates that transcoding / remuxing probably crashed.
 						LOGGER.error("There is no inputstream to return for " + name);
 						respondBadGateway(req, resp, getStreamFailureReason(item, name));
 						return;
@@ -797,16 +788,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					}
 
 					// Response generation:
-					// We use -1 for arithmetic convenience but don't send it as
-					// a value.
-					// If Content-Length < 0 we omit it, for Content-Range we
-					// use '*' to signify unspecified.
+					// We use -1 for arithmetic convenience but don't send it as a value.
+					// If Content-Length < 0 we omit it, for Content-Range we use '*' to signify unspecified.
 					boolean chunked = renderer.isChunkedTransfer();
 
-					// Determine the total size. Note: when transcoding the
-					// length is
-					// not known in advance, so MediaInfo.TRANS_SIZE will be
-					// returned instead.
+					// Determine the total size. Note: when transcoding the length is
+					// not known in advance, so MediaInfo.TRANS_SIZE will be returned instead.
 					if (chunked && totalsize == StoreResource.TRANS_SIZE) {
 						// In chunked mode we try to avoid arbitrary values.
 						totalsize = -1;
@@ -816,16 +803,14 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 					long requested = range.getEnd() - range.getStart();
 
 					if (requested != 0) {
-						// Determine the range (i.e. smaller of known or
-						// requested bytes)
+						// Determine the range (i.e. smaller of known or requested bytes)
 						long bytes = remaining > -1 ? remaining : inputStream.available();
 
 						if (requested > 0 && bytes > requested) {
 							bytes = requested + 1;
 						}
 
-						// Calculate the corresponding highRange (this is
-						// usually redundant).
+						// Calculate the corresponding highRange (this is usually redundant).
 						range.setEnd(range.getStart() + bytes - (bytes > 0 ? 1 : 0));
 
 						LOGGER.trace((chunked ? "Using chunked response. " : "") + "Sending " + bytes + " bytes.");
@@ -833,23 +818,19 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + (range.getEnd() > -1 ? range.getEnd() : "*") +
 							"/" + (totalsize > -1 ? totalsize : "*"));
 
-						// Content-Length refers to the current chunk size here,
-						// though in chunked
-						// mode if the request is open-ended and totalsize is
-						// unknown we omit it.
+						// Content-Length refers to the current chunk size here, though in chunked
+						// mode if the request is open-ended and totalsize is unknown we omit it.
 						if (chunked && requested < 0 && totalsize < 0) {
 							cLoverride = -1;
 						} else {
 							cLoverride = bytes;
 						}
 					} else {
-						// Content-Length refers to the total remaining size of
-						// the stream here.
+						// Content-Length refers to the total remaining size of the stream here.
 						cLoverride = remaining;
 					}
 
-					// Calculate the corresponding highRange (this is usually
-					// redundant).
+					// Calculate the corresponding highRange (this is usually redundant).
 					range.setEnd(range.getStart() + cLoverride - (cLoverride > 0 ? 1 : 0));
 
 					if (contentFeatures != null) {
@@ -881,14 +862,12 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Add timeseek information headers.
 				String timeseekValue = StringUtil.formatDLNADuration(timeseekrange.getStartOrZero());
 				String timetotalValue = item.getMediaInfo().getDurationString();
-				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) :
-					timetotalValue;
+				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) : timetotalValue;
 				resp.setHeader("TimeSeekRange.dlna.org", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 				resp.setHeader("X-Seek-Range", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 			}
 
-			sendResponse(req, resp, renderer, status, inputStream, cLoverride, (range.getStart() != MediaInfo.ENDFILE_POS),
-				startStopListener);
+			sendResponse(req, resp, renderer, status, inputStream, cLoverride, (range.getStart() != MediaInfo.ENDFILE_POS), startStopListener);
 		} else {
 			respondBadRequest(req, resp);
 		}
@@ -979,6 +958,17 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		}
 	}
 
+	/**
+	 * A HEAD request only needs the headers, so it gets an empty stream instead
+	 * of opening the item's, which would start the encoder for a transcode.
+	 */
+	static InputStream getMediaInputStream(StoreItem item, Range range, boolean headRequest) throws IOException {
+		if (headRequest) {
+			return InputStream.nullInputStream();
+		}
+		return item.getInputStream(range);
+	}
+
 	private static ByteRange getRange(String rangeStr, long streamLength) {
 		List<ByteRange> ranges = parseRanges(rangeStr, streamLength);
 		if (ranges.isEmpty()) {
@@ -1063,8 +1053,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		return timeSeekRange;
 	}
 
-	private static void sendThumbnailResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer,
-		StoreResource resource, String filename) throws IOException {
+	private static void sendThumbnailResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource, String filename) throws IOException {
 		// Request to retrieve a thumbnail
 		boolean genericThumbnail = !CONFIGURATION.isShowCodeThumbs() && !resource.isCodeValid(resource);
 		String thumbnailETag = genericThumbnail ? MediaStoreIds.getObjectUpdateIdAsString(resource.getLongId()) :
@@ -1130,8 +1119,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 		sendResponse(req, resp, renderer, status, inputStream);
 	}
 
-	private static void sendSubtitlesResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer,
-		StoreResource resource) throws IOException {
+	private static void sendSubtitlesResponse(HttpServletRequest req, HttpServletResponse resp, final Renderer renderer, StoreResource resource) throws IOException {
 		// Request to retrieve a subtitles
 		TimeRange timeseekrange = getTimeSeekRange(req.getHeader("timeseekrange.dlna.org"));
 		int status = 200;
@@ -1161,16 +1149,14 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 			}
 			MediaSubtitle sub = item.getMediaSubtitle();
 			if (sub != null) {
-				// XXX external file is null if the first subtitle track is
-				// embedded
+				// XXX external file is null if the first subtitle track is embedded
 				if (sub.isExternal()) {
 					if (sub.getExternalFile() == null) {
 						LOGGER.error("External subtitles file \"{}\" is unavailable", sub.getName());
 					} else {
 						try {
 							if (sub.getType() == SubtitleType.SUBRIP && renderer.isRemoveTagsFromSRTsubs()) {
-								// Remove tags from .srt subtitles if the
-								// renderer doesn't support them
+								// Remove tags from .srt subtitles if the renderer doesn't support them
 								inputStream = SubtitleUtils.removeSubRipTags(sub.getExternalFile());
 							} else {
 								inputStream = new FileInputStream(sub.getExternalFile());
@@ -1195,8 +1181,7 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 				// Add timeseek information headers.
 				String timeseekValue = StringUtil.formatDLNADuration(timeseekrange.getStartOrZero());
 				String timetotalValue = item.getMediaInfo().getDurationString();
-				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) :
-					timetotalValue;
+				String timeEndValue = timeseekrange.isEndLimitAvailable() ? StringUtil.formatDLNADuration(timeseekrange.getEnd()) : timetotalValue;
 				resp.setHeader("TimeSeekRange.dlna.org", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 				resp.setHeader("X-Seek-Range", "npt=" + timeseekValue + "-" + timeEndValue + "/" + timetotalValue);
 			}
