@@ -310,12 +310,13 @@ class MediaServerVariantResponseTest {
 		assertEquals(StoreResource.TRANS_SIZE, source.length());
 		uri = uri.resolve("/transcoded");
 		assertDidlResource("*", "");
-		var head = request("HEAD", "Range", "bytes=0-");
+		var head = request("HEAD", "Range", "bytes=0-0");
 		assertEquals(200, head.statusCode());
 		assertEquals("video/mpeg", head.headers().firstValue("Content-Type").orElseThrow());
+		assertTrue(head.headers().firstValue("Content-Range").isEmpty());
 		assertEquals(0, head.body().length);
 		assertEquals(0, opens.get());
-		for (String requested : new String[]{"bytes=0-", "bytes=4611686018427187904-"}) {
+		for (String requested : new String[]{"bytes=0-0", "bytes=0-", "bytes=4611686018427187904-"}) {
 			var response = request("GET", "Range", requested, "getcontentfeatures.dlna.org", "1");
 			assertEquals(200, response.statusCode());
 			assertEquals("none", response.headers().firstValue("Accept-Ranges").orElseThrow());
@@ -324,7 +325,7 @@ class MediaServerVariantResponseTest {
 			assertTrue(response.headers().firstValue("ContentFeatures.DLNA.ORG").orElseThrow().startsWith("DLNA.ORG_OP=00;"));
 			assertArrayEquals(CONTENT, response.body());
 		}
-		assertEquals(2, opens.get());
+		assertEquals(3, opens.get());
 
 		media.setMediaParser("TEST");
 		renderer.getConfiguration().setProperty("TranscodedVideoFileSize", 12345);
@@ -338,6 +339,13 @@ class MediaServerVariantResponseTest {
 
 		renderer.getConfiguration().setProperty("ChunkedTransfer", false);
 		assertDidlResource("DLNA.ORG_OP=11", "12345");
+
+		renderer.getConfiguration().setProperty("SeekByTime", "exclusive");
+		response = request("GET", "Range", "bytes=1-1", "TimeSeekRange.dlna.org", "npt=7-");
+		assertEquals(200, response.statusCode());
+		assertTrue(response.headers().firstValue("Content-Range").isEmpty());
+		assertEquals(7.0, requestedRange.get().createTimeRange().getStartOrZero());
+		assertArrayEquals(CONTENT, response.body());
 	}
 
 	private void assertDidlResource(String additionalInfo, String size) throws Exception {
