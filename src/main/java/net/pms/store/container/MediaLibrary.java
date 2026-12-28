@@ -45,6 +45,8 @@ public class MediaLibrary extends MediaLibraryAbstract {
 	private MediaLibraryFolder genreFolder;
 	private MediaLibraryFolder playlistFolder;
 	private LocalizedStoreContainer vfAudio = null;
+	private MediaLibraryFolder continueWatchingFolder = null;
+	private LocalizedStoreContainer videoFolder = null;
 
 	public AudioAddictPlatform audioAddictPlatform = null;
 
@@ -213,6 +215,8 @@ public class MediaLibrary extends MediaLibraryAbstract {
 		} else {
 			if (renderer.getUmsConfiguration().isShowRecentlyPlayedFolder()) {
 				vfVideo.addChild(continueWatchingVideos);
+				continueWatchingFolder = continueWatchingVideos;
+				videoFolder = vfVideo;
 			}
 			vfVideo.addChild(tvShowsFolder);
 			vfVideo.addChild(moviesFolder);
@@ -371,6 +375,19 @@ public class MediaLibrary extends MediaLibraryAbstract {
 
 	public MediaLibraryFolder getAllFolder() {
 		return allFolder;
+	}
+
+	public MediaLibraryFolder updateContinueWatchingFolder(boolean inRoot) {
+		if (continueWatchingFolder == null) {
+			return null;
+		}
+		if (inRoot) {
+			videoFolder.getChildren().remove(continueWatchingFolder);
+		} else if (!videoFolder.getChildren().contains(continueWatchingFolder)) {
+			videoFolder.getChildren().add(0, continueWatchingFolder);
+			continueWatchingFolder.setParent(videoFolder);
+		}
+		return continueWatchingFolder;
 	}
 
 	public LocalizedStoreContainer getAudioFolder() {

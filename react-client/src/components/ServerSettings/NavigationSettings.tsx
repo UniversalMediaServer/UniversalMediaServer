@@ -193,6 +193,10 @@ export default function NavigationSettings({
               {...form.getInputProps('show_recently_played_folder', { type: 'checkbox' })}
             />
             <Checkbox
+              label={i18n.get('ShowContinueWatchingInRootFolder')}
+              {...form.getInputProps('continue_watching_visible_root', { type: 'checkbox' })}
+            />
+            <Checkbox
               label={i18n.get('ShowServerSettingsFolder')}
               {...form.getInputProps('show_server_settings_folder', { type: 'checkbox' })}
             />
