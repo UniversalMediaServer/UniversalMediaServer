@@ -112,7 +112,7 @@ public enum SubtitleType {
 		if (isBlank(fileExtension)) {
 			return UNKNOWN;
 		}
-		SubtitleType subtitleType = FILE_EXTENSION_TO_SUBTITLE_TYPE_MAP.get(fileExtension.toLowerCase());
+		SubtitleType subtitleType = FILE_EXTENSION_TO_SUBTITLE_TYPE_MAP.get(fileExtension.toLowerCase(Locale.ROOT));
 		if (subtitleType == null) {
 			subtitleType = UNKNOWN;
 		}
