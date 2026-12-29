@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [15.11.2](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.1...15.11.2) (2026-12-29)
+
+### General
+- Fix web player thumbnails and media not serving
+
 ## [15.11.1](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.0...15.11.1) (2026-12-27)
 
 ### General
