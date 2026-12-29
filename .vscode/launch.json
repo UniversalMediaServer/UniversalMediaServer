@@ -5,9 +5,9 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "command": "yarn && yarn dev",
+            "command": "npm install && npm run dev",
             "windows": {
-                "command": "yarn; yarn dev"
+                "command": "npm install; npm run dev"
             },
             "name": "Launch web interface",
             "request": "launch",

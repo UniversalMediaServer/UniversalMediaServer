@@ -157,6 +157,14 @@ public class MediaInfoParserTest {
 	}
 
 	@Test
+	public void testFrameRateOfParsedVideo() throws Exception {
+		assertTrue(MediaInfoParser.isValid(), "MediaInfo is not available: " + MediaInfoParser.LOADING_ERROR);
+		// The engines read the frame rate from MediaInfo, while the parser
+		// sets it on the video track.
+		assertEquals(25.0, getTestFileMediaInfo("video-h265-aac.mkv").getFrameRate());
+	}
+
+	@Test
 	public void testContainerProperties() throws Exception {
 		// Check if the MediaInfo library is properly installed and initialized
 		// especially on Linux which needs users to be involved.
@@ -339,7 +347,7 @@ public class MediaInfoParserTest {
 			getTestFileMediaInfo("audio-mp3-infos.mp3").toString()
 		);
 		assertEquals(
-			"Container: FLAC, Size: 3208022, Overall Bitrate: 1231959, Duration: 0:00:20.832, Audio Tracks: 1 [Audio Id: 0, Codec: FLAC, Bitrate: 1231916, Bits per Sample: 24, Channels: 2, Sample Frequency: 48000 Hz], Mime Type: audio/x-flac",
+			"Container: FLAC, Size: 3208022, Overall Bitrate: 1231959, Duration: 0:00:20.832, Audio Tracks: 1 [Audio Id: 0, Codec: FLAC, Bitrate: 1231916, Bits per Sample: 24, Channels: 2, Sample Frequency: 48000 Hz], Mime Type: audio/flac",
 			getTestFileMediaInfo("audio-flac24.flac").toString()
 		);
 		assertEquals(

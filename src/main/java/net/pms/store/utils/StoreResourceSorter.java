@@ -21,17 +21,19 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.text.Collator;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import net.pms.PMS;
-import net.pms.configuration.UmsConfiguration;
 import net.pms.store.StoreContainer;
 import net.pms.store.StoreItem;
 import net.pms.store.StoreResource;
 import net.pms.store.SystemFileResource;
+import net.pms.util.NaturalComparator;
 import org.jupnp.support.model.SortCriterion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +44,6 @@ import org.slf4j.LoggerFactory;
 public class StoreResourceSorter {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(StoreResourceSorter.class);
-	private static final UmsConfiguration CONFIGURATION = PMS.getConfiguration();
 
 	// Sort constants
 	// Sort by title ascending, with compatibility decomposition (all accent/special char handled).
@@ -51,6 +52,8 @@ public class StoreResourceSorter {
 	public static final int SORT_DATE_MOD_DESC = 1;
 	// Sort by modified date, oldest first
 	public static final int SORT_DATE_MOD_ASC = 2;
+	// Sort by title with embedded numbers in numeric order
+	public static final int SORT_NATURAL = 4;
 	// Randomly sort
 	public static final int SORT_RANDOM = 5;
 	// No sorting
@@ -72,7 +75,7 @@ public class StoreResourceSorter {
 		for (SortCriterion sortCriterion : sortCriterionsList) {
 			switch (sortCriterion.getPropertyName()) {
 				case "dc:title" -> {
-					sortResourcesByTitle(resources, true, lang);
+					sortResourcesByTitle(resources, lang);
 				}
 				case "upnp:class" -> {
 					sortResourcesByUpnpClass(resources, true, lang);
@@ -101,7 +104,7 @@ public class StoreResourceSorter {
 	}
 
 	public static void sortResourcesByDefault(List<StoreResource> resources, String lang) {
-		int sortMethod = CONFIGURATION.getSortMethod();
+		int sortMethod = PMS.getConfiguration().getSortMethod();
 		switch (sortMethod) {
 			case SORT_TITLE_ASC -> {
 				// Default value.
@@ -119,6 +122,11 @@ public class StoreResourceSorter {
 				// Sort by modified date, oldest first
 				sortResourcesByModifiedDate(resources, true);
 			}
+			case SORT_NATURAL -> {
+				Collator collator = Collator.getInstance();
+				collator.setStrength(Collator.SECONDARY);
+				sortResourcesByTitle(resources, lang, Comparator.nullsLast(NaturalComparator.getNaturalComparator(collator)));
+			}
 			case SORT_RANDOM -> {
 				// Random
 				Collections.shuffle(resources, new Random(System.currentTimeMillis()));
@@ -131,14 +139,14 @@ public class StoreResourceSorter {
 	}
 
 	public static void sortResourcesByTitle(List<StoreResource> resources) {
-		sortResourcesByTitle(resources, true, null);
+		sortResourcesByTitle(resources, null);
 	}
 
 	private static void sortResourcesByTitle(List<StoreResource> resources, String lang) {
-		sortResourcesByTitle(resources, true, lang);
+		sortResourcesByTitle(resources, lang, (left, right) -> compareToNormalizedString(left, right, true));
 	}
 
-	private static void sortResourcesByTitle(List<StoreResource> resources, boolean asc, String lang) {
+	private static void sortResourcesByTitle(List<StoreResource> resources, String lang, Comparator<String> comparator) {
 		Collections.sort(resources, (StoreResource resources1, StoreResource resources2) -> {
 			if (resources1 instanceof StoreResource && resources2 instanceof StoreResource) {
 				if (resources1 instanceof StoreItem && resources2 instanceof StoreContainer) {
@@ -150,9 +158,9 @@ public class StoreResourceSorter {
 					if (!resources2.isSortable()) {
 						return 0;
 					}
-					return asc ? -1 : 1;
+					return -1;
 				} else if (!resources2.isSortable()) {
-					return asc ? 1 : -1;
+					return 1;
 				}
 				String str1 = resources1.getLocalizedDisplayName(lang);
 				String str2 = resources2.getLocalizedDisplayName(lang);
@@ -160,7 +168,7 @@ public class StoreResourceSorter {
 					str1 = str1 != null ? str1.replaceAll("^(?i)A[ .]|The[ .]", "").replaceAll("\\s{2,}", " ") : null;
 					str2 = str2 != null ? str2.replaceAll("^(?i)A[ .]|The[ .]", "").replaceAll("\\s{2,}", " ") : null;
 				}
-				return compareToNormalizedString(str1, str2, asc);
+				return comparator.compare(str1, str2);
 			} else {
 				return 0;
 			}

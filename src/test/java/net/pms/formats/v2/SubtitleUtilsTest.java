@@ -17,18 +17,31 @@
 package net.pms.formats.v2;
 
 import java.io.File;
+import net.pms.PMS;
 import net.pms.TestHelper;
+import net.pms.configuration.UmsConfiguration;
 import static net.pms.formats.v2.SubtitleType.VOBSUB;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.subtitle.MediaSubtitleTest;
 import static net.pms.util.SubtitleUtils.getSubCpOptionForMencoder;
 import org.apache.commons.io.FileUtils;
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 public class SubtitleUtilsTest {
 	private final Class<?> CLASS = MediaSubtitleTest.class;
+
+	/**
+	 * SubtitleUtils keeps the configuration it finds when it is first loaded,
+	 * so set one before this test loads it.
+	 */
+	@BeforeAll
+	public static void setUpConfiguration() throws Exception {
+		System.setProperty(PMS.PROPERTY_RUNNING_TESTS, "true");
+		PMS.setConfiguration(new UmsConfiguration(false));
+	}
 
 	/**
 	 * Set up testing conditions before running the tests.

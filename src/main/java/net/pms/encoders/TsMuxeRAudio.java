@@ -89,7 +89,7 @@ public class TsMuxeRAudio extends TsMuxeRVideo {
 
 	@Override
 	public boolean isCompatible(EncodingFormat encodingFormat) {
-		return encodingFormat.isAudioFormat();
+		return encodingFormat.isAudioFormat() && !encodingFormat.isTranscodeToOGG() && !encodingFormat.isTranscodeToFLAC();
 	}
 
 }

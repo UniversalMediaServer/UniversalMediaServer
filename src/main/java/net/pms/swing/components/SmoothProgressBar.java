@@ -36,6 +36,7 @@ public class SmoothProgressBar extends CustomUIProgressBar {
 
 	@Override
 	public void setValue(int n) {
+		n = Math.max(getMinimum(), Math.min(getMaximum(), n));
 		int v = getValue();
 		if (n != v) {
 			int step = n > v ? 1 : -1;

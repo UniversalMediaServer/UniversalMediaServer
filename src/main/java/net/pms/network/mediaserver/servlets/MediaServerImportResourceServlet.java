@@ -4,6 +4,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Part;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -29,7 +30,8 @@ public class MediaServerImportResourceServlet extends HttpServletHelper {
 		//FIXME : this is disabled by default as it allow anomymous devices to write/delete/replace medias on the disks.
 		//Common users do not allow this, it is a security breach.
 		if (!CONFIGURATION.isAnonymousDevicesWrite()) {
-			LOGGER.warn("Anonymous devices connot write on disk.");
+			LOGGER.warn("Anonymous devices cannot write on disk.");
+			resp.sendError(HttpServletResponse.SC_FORBIDDEN);
 			return;
 		}
 
@@ -39,39 +41,40 @@ public class MediaServerImportResourceServlet extends HttpServletHelper {
 		String id = req.getParameter("id");
 
 		if (StringUtils.isBlank(id)) {
-			LOGGER.warn("no StoreResource id submitted. Nothing to update.");
+			resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing resource id");
 			return;
 		}
-
-		req.getParts().forEach((part) -> {
-			File inFile = null;
-			File outFile;
-			try (InputStream inputStream = part.getInputStream()) {
-				inFile = File.createTempFile("ums", "import");
-				long filesize = part.getSize();
-				LOGGER.info("Updating object with id {}. Expected filesize is {}", id, filesize);
-				IO.copy(inputStream, new FileOutputStream(inFile));
-				if (Files.size(inFile.toPath()) != filesize) {
-					LOGGER.error("reported and transmitted file size do not match. StoreResource will not be updated.");
-					return;
-				}
-				String filename = MediaStoreIds.getMediaStoreNameForId(id);
-				if (filename != null) {
-					outFile = new File(filename);
-					IO.copy(inFile, outFile);
-					LOGGER.info("Resource id {} imported/updated at {}", id, outFile.getAbsolutePath());
-					MediaScanner.backgroundScanFileOrFolder(outFile.getParentFile().getAbsolutePath());
-				} else {
-					LOGGER.warn("Store resource with id {} not found. StoreResource will not be updated.", id);
-				}
-			} catch (Throwable x) {
-				LOGGER.error("StoreResource upload error", x);
-			} finally {
-				if (inFile != null && inFile.exists()) {
-					inFile.delete();
-				}
+		String filename = MediaStoreIds.getMediaStoreNameForId(id);
+		if (filename == null) {
+			resp.sendError(HttpServletResponse.SC_NOT_FOUND, "Resource not found");
+			return;
+		}
+		var parts = req.getParts();
+		if (parts.size() != 1) {
+			resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Expected one file");
+			return;
+		}
+		Part part = parts.iterator().next();
+		File inFile = File.createTempFile("ums", "import");
+		try {
+			try (InputStream input = part.getInputStream(); FileOutputStream output = new FileOutputStream(inFile)) {
+				IO.copy(input, output);
 			}
-		});
+			if (Files.size(inFile.toPath()) != part.getSize()) {
+				resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Uploaded file size does not match");
+				return;
+			}
+			File outFile = new File(filename);
+			IO.copy(inFile, outFile);
+			LOGGER.info("Resource id {} imported/updated at {}", id, outFile.getAbsolutePath());
+			MediaScanner.backgroundScanFileOrFolder(outFile.getParentFile().getAbsolutePath());
+		} catch (IOException | RuntimeException e) {
+			LOGGER.error("StoreResource upload error", e);
+			resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Resource import failed");
+			return;
+		} finally {
+			Files.deleteIfExists(inFile.toPath());
+		}
 
 		LOGGER.debug("finished updating resource.");
 	}
