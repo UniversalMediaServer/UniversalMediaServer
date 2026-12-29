@@ -34,5 +34,6 @@ public class TranscodeVirtualFolder extends StoreContainer {
 	@Override
 	public void discoverChildren() {
 		syncResolve();
+		sortChildrenIfNeeded();
 	}
 }

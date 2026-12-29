@@ -76,6 +76,11 @@ public class MediaInfo implements Cloneable {
 	private Long thumbnailId = null;
 	private ThumbnailSource thumbnailSource = ThumbnailSource.UNKNOWN;
 
+	/**
+	 * Whether a thumbnail for this media is being made right now.
+	 */
+	private boolean thumbnailPending = false;
+
 	private MediaVideoMetadata videoMetadata;
 	private MediaAudioMetadata audioMetadata;
 
@@ -296,10 +301,17 @@ public class MediaInfo implements Cloneable {
 	}
 
 	/**
+	 * Returns the container frame rate, or the frame rate of the default video
+	 * track when no container frame rate is set. The MediaInfo parser only
+	 * sets the frame rate on the video track.
+	 *
 	 * @return the frame rate
 	 * @since 1.50.0
 	 */
 	public Double getFrameRate() {
+		if (frameRate == null && defaultVideoTrack != null) {
+			return defaultVideoTrack.getFrameRate();
+		}
 		return frameRate;
 	}
 
@@ -367,6 +379,14 @@ public class MediaInfo implements Cloneable {
 
 	public void setThumbnailId(Long thumbnailId) {
 		this.thumbnailId = thumbnailId;
+	}
+
+	public boolean isThumbnailPending() {
+		return thumbnailPending;
+	}
+
+	public void setThumbnailPending(boolean thumbnailPending) {
+		this.thumbnailPending = thumbnailPending;
 	}
 
 	public ThumbnailSource getThumbnailSource() {
@@ -798,8 +818,8 @@ public class MediaInfo implements Cloneable {
 			if (StringUtils.isNotBlank(getTitle())) {
 				result.addProperty("title", getTitle());
 			}
-			if (getFrameRate() != null) {
-				result.addProperty("framerate", getFrameRate());
+			if (frameRate != null) {
+				result.addProperty("framerate", frameRate);
 			}
 			result.addProperty("duration", getDurationString());
 			if (getVideoTrackCount() > 0) {

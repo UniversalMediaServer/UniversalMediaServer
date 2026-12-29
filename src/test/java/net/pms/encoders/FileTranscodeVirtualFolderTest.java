@@ -14,6 +14,7 @@ import net.pms.media.audio.MediaAudio;
 import net.pms.media.subtitle.MediaSubtitle;
 import net.pms.media.video.MediaVideo;
 import net.pms.renderers.Renderer;
+import net.pms.store.LibraryItemSorter;
 import net.pms.store.StoreItem;
 import net.pms.store.container.FileTranscodeVirtualFolder;
 import net.pms.store.item.RealFile;
@@ -181,6 +182,9 @@ class FileTranscodeVirtualFolderTest {
 			var folder = new FileTranscodeVirtualFolder(renderer, item);
 			folder.discoverChildren();
 			assertEquals(9, folder.getChildren().size()); // direct + 2 audio * (3 subtitle choices + off-only engine)
+			assertFalse(((StoreItem) folder.getChildren().getFirst()).isTranscoded());
+			var variants = folder.getChildren().stream().skip(1).map(StoreItem.class::cast).toList();
+			assertEquals(variants.stream().sorted(new LibraryItemSorter(engines)).toList(), variants);
 			for (var audio : item.getMediaInfo().getAudioTracks()) {
 				for (var sub : List.of(first, second)) {
 					assertEquals(1, folder.getChildren().stream()
@@ -204,7 +208,7 @@ class FileTranscodeVirtualFolderTest {
 				}
 			}
 			folder.discoverChildren();
-			assertEquals(9, folder.getChildren().size());
+			assertEquals(variants, folder.getChildren().stream().skip(1).toList());
 			assertSame(first, item.getMediaSubtitle());
 		} finally {
 			engines.clear();

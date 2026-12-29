@@ -22,6 +22,7 @@ import net.pms.dlna.DLNAImageProfile;
 import net.pms.dlna.DLNAThumbnailInputStream;
 import net.pms.media.MediaInfo;
 import net.pms.network.HTTPResource;
+import net.pms.parsers.YoutubeParser;
 import net.pms.renderers.Renderer;
 import net.pms.store.StoreItem;
 
@@ -55,6 +56,9 @@ public class FeedItem extends StoreItem {
 
 	@Override
 	public InputStream getInputStream() throws IOException {
+		if (isYouTubeVideo()) {
+			return YoutubeParser.openDirectVideo(itemURL, false, null).body();
+		}
 		InputStream i = HTTPResource.downloadAndSend(itemURL, true);
 		if (i != null) {
 			length = i.available();
@@ -69,7 +73,7 @@ public class FeedItem extends StoreItem {
 
 	@Override
 	public long length() {
-		return length;
+		return isTranscoded() && isYouTubeVideo() ? TRANS_SIZE : length;
 	}
 
 	@Override

@@ -19,6 +19,11 @@ rm -rf target
 
 mvn -P macos package -DskipTests=true
 
+umsVersion=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+
+sed -i -e "s/UMS_VERSION/$umsVersion/g" ./gon-config-prebuild.json
+sed -i -e "s/UMS_VERSION/$umsVersion/g" ./gon-config-build-intel.json
+
 # Uncomment to publish to Docker manually. Currently it happens via GitHub Actions.
 # mvn -P docker prepare-package -DskipTests=true
 # mvn -P docker package -DskipTests=true
@@ -32,4 +37,7 @@ rm -rf target
 
 mvn -P macos-pre1015 package -DskipTests=true
 
-hdiutil create -volname "Universal Media Server" -srcfolder target/ums-*-distribution -fs HFS+ UMS-macOS-14.1.0-pre10.15.dmg
+hdiutil create -volname "Universal Media Server" -srcfolder target/ums-*-distribution -fs HFS+ UMS-macOS-${umsVersion}-pre10.15.dmg
+
+sed -i -e "s/$umsVersion/UMS_VERSION/g" ./gon-config-prebuild.json
+sed -i -e "s/$umsVersion/UMS_VERSION/g" ./gon-config-build-intel.json

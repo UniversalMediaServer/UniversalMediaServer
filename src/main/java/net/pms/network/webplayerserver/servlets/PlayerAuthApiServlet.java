@@ -128,9 +128,18 @@ public class PlayerAuthApiServlet extends GuiHttpServlet {
 					if (AuthService.isPlayerEnabled() && AuthService.isPlayerShowUserChoice()) {
 						JsonObject post = getJsonObjectFromBody(req);
 						if (post != null && post.has("id") && post.has("pin")) {
+							int id = post.get("id").getAsInt();
+							if (id == Integer.MAX_VALUE) {
+								/**
+								 * @see https://github.com/UniversalMediaServer/UniversalMediaServer/security/advisories/GHSA-m24j-rpwx-x9qw
+								 */
+								LOGGER.debug("Blocked loginpin request for the fake admin ID");
+								respondUnauthorized(req, resp);
+								return;
+							}
+
 							Connection connection = UserDatabase.getConnectionIfAvailable();
 							if (connection != null) {
-								int id = post.get("id").getAsInt();
 								String pin = post.get("pin").getAsString();
 								Account account = AccountService.getAccountByUserId(id);
 								if (account != null) {
@@ -138,9 +147,15 @@ public class PlayerAuthApiServlet extends GuiHttpServlet {
 									if (AccountService.isUserLocked(account.getUser())) {
 										respond(req, resp, "{\"retrycount\": \"0\", \"lockeduntil\": \"" + (account.getUser().getLoginFailedTime() + AccountService.LOGIN_FAIL_LOCK_TIME) + "\"}", 401, "application/json");
 									} else if (
-											!(AuthService.isPlayerAllowEmptyPin() && StringUtils.isBlank(account.getUser().getPinCode()) && StringUtils.isBlank(pin)) &&
-											(account.getUser().getPinCode() == null || !account.getUser().getPinCode().equals(pin))
-											) {
+										!(
+											AuthService.isPlayerAllowEmptyPin() &&
+											StringUtils.isBlank(account.getUser().getPinCode()) &&
+											StringUtils.isBlank(pin)
+										) && (
+											account.getUser().getPinCode() == null ||
+											!account.getUser().getPinCode().equals(pin)
+										)
+									) {
 										AccountService.setUserLoginFailed(connection, account.getUser());
 										respond(req, resp, "{\"retrycount\": \"" + (AccountService.MAX_LOGIN_FAIL_BEFORE_LOCK - account.getUser().getLoginFailedCount()) + "\", \"lockeduntil\": \"0\"}", 401, "application/json");
 									} else if (account.havePermission(Permissions.WEB_PLAYER_BROWSE) && account.getUser().isLibraryHidden()) {

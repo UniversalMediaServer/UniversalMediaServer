@@ -10,8 +10,8 @@ export default defineConfig({
     emptyOutDir: true,
     assetsDir: 'static',
     sourcemap: true,
-    chunkSizeWarningLimit: 2000,
-    rollupOptions: {
+    chunkSizeWarningLimit: 10000,
+    rolldownOptions: {
       output: {
         hashCharacters: 'hex',
       },

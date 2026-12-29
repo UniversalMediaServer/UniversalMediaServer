@@ -3,7 +3,7 @@ name: Build releases
 on:
   push:
     tags:
-      - '*'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 jobs:
   appimage:
@@ -14,7 +14,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
-          java-version: 17
+          java-version: 25
       - name: Install MediaInfo
         run: |
           sudo apt-get -y install libmms0
@@ -23,7 +23,7 @@ jobs:
       - name: Build x86_64 release
         run: mvn package -P linux-x86_64 -DskipTests
       - name: Install AppImage dependencies
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@v2.1.0
         with:
           packages: desktop-file-utils
       - name: Build AppImage
@@ -44,13 +44,13 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
-          java-version: 17
+          java-version: 25
           java-package: jre
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
-          java-version: 17
+          java-version: 25
       - name: Set up Docker
         uses: docker/setup-docker-action@v5
       - name: Set up Docker Buildx
@@ -76,13 +76,13 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
-          java-version: 17
+          java-version: 25
           java-package: jre
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
-          java-version: 17
+          java-version: 25
       - name: Set up Docker
         uses: docker/setup-docker-action@v5
       - name: Login to Docker Hub

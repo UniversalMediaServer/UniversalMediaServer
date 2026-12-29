@@ -26,7 +26,6 @@ portable/
 /src/main/java/net/pms/Test.java
 .recommenders/
 .metadata/
-.yarn-integrity
 
 # react web client
 /react-client/dist/
@@ -35,10 +34,10 @@ portable/
 /react-client/node_modules/
 /react-client/.pnp.*
 
-# this is where the compiled client goes after "yarn build"
+# this is where the compiled client goes after "npm run build"
 /src/main/external-resources/web/react-client
 
-# this is where the compiled client goes on "yarn dev"
+# this is where the compiled client goes on "npm run dev"
 /web
 
 /nbproject/

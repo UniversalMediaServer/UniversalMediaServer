@@ -102,6 +102,10 @@ public class Renderer extends RendererDeviceConfiguration {
 	private String automaticVideoQuality = "Automatic (Wireless)";
 
 	private volatile MediaStore mediaStore;
+
+	private final Object mediaStoreLock = new Object();
+
+	private volatile boolean mediaStoreInitialized;
 	private List<String> sharedPath;
 	protected Account account;
 
@@ -204,6 +208,9 @@ public class Renderer extends RendererDeviceConfiguration {
 		return account != null && account.getGroup() != null && account.getGroup().getId() != Integer.MAX_VALUE ? account.getGroup().getId() : 0;
 	}
 
+	/**
+	 * @return the account user ID, or 0
+	 */
 	public int getAccountUserId() {
 		return account != null && account.getUser() != null && account.getUser().getId() != Integer.MAX_VALUE ? account.getUser().getId() : 0;
 	}
@@ -256,16 +263,29 @@ public class Renderer extends RendererDeviceConfiguration {
 
 	/**
 	 * Returns the MediaStore.
-	 *
-	 * @return The MediaStore.
 	 */
-	public synchronized MediaStore getMediaStore() {
-		if (mediaStore == null) {
-			mediaStore = new MediaStore(this);
-			mediaStore.discoverChildren();
+	public MediaStore getMediaStore() {
+		if (mediaStoreInitialized) {
+			return mediaStore;
 		}
+		synchronized (mediaStoreLock) {
+			if (mediaStore == null) {
+				mediaStore = new MediaStore(this);
+				try {
+					mediaStore.discoverChildren();
+				} finally {
+					mediaStoreInitialized = true;
+				}
+			}
+			return mediaStore;
+		}
+	}
 
-		return mediaStore;
+	/**
+	 * Returns the media store only if this renderer already has one.
+	 */
+	public MediaStore getMediaStoreIfInitialized() {
+		return mediaStoreInitialized ? mediaStore : null;
 	}
 
 	public synchronized void clearMediaStore() {
@@ -578,7 +598,6 @@ public class Renderer extends RendererDeviceConfiguration {
 		}
 	}
 
-
 	/**
 	 * Returns the maximum bitrate (in bits-per-second) as defined by
 	 * whichever is lower out of the renderer setting or user setting.
@@ -624,11 +643,15 @@ public class Renderer extends RendererDeviceConfiguration {
 
 	public void alert() {
 		String transportState = data.get(TRANSPORT_STATE);
-		if (JUPnPDeviceHelper.isUpnpDevice(uuid) &&
-				(monitorThread == null || !monitorThread.isAlive()) &&
-				(PLAYING.equals(transportState) ||
+		if (
+			JUPnPDeviceHelper.isUpnpDevice(uuid) &&
+			(monitorThread == null || !monitorThread.isAlive()) &&
+			(
+				PLAYING.equals(transportState) ||
 				RECORDING.equals(transportState) ||
-				TRANSITIONING.equals(transportState))) {
+				TRANSITIONING.equals(transportState)
+			)
+		) {
 			monitor();
 		}
 		for (ActionListener l : listeners) {
@@ -648,10 +671,13 @@ public class Renderer extends RendererDeviceConfiguration {
 	public void monitor() {
 		monitorThread = new Thread(() -> {
 			String transportState = data.get(TRANSPORT_STATE);
-			while (active &&
-					(PLAYING.equals(transportState) ||
+			while (
+				active && (
+					PLAYING.equals(transportState) ||
 					RECORDING.equals(transportState) ||
-					TRANSITIONING.equals(transportState))) {
+					TRANSITIONING.equals(transportState)
+				)
+			) {
 				UMSUtils.sleep(1000);
 				// Send the GetPositionRequest only when renderer supports it
 				if (isGetPositionInfoImplemented) {
