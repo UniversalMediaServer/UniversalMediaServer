@@ -3,8 +3,8 @@
 ## [Unreleased]
 
 ### Dependencies
-
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
+- Bump `sevenzip-version` from 16.02-2.01 to 23.01-2.2 ([#6432](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6432))
 
 ## [15.11.1](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.0...15.11.1) (2026-12-27)
 
