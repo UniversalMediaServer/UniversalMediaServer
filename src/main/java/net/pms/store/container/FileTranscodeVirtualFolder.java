@@ -47,7 +47,7 @@ public class FileTranscodeVirtualFolder extends TranscodeVirtualFolder implement
 	public FileTranscodeVirtualFolder(Renderer renderer, StoreItem resource) {
 		super(renderer, resource.getDisplayNameBase());
 		originalResource = resource;
-		setSortable(false);
+		setSortable(true);
 	}
 
 	@Override
