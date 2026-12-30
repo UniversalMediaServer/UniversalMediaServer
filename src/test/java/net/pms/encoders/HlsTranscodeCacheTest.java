@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class HlsTranscodeCacheTest {
 	private static final List<String> VIDEO = List.of("-an", "-c:v", "libx264", "-metadata", "title=video");
 	private static final List<String> AUDIO = List.of("-vn", "-c:a", "aac", "-map", "0:a:1", "-metadata", "title=audio");
+	private static final List<String> MUXED = List.of("-map", "0:V", "-map", "0:a:0", "-c:v", "libx264", "-c:a", "aac", "-metadata", "title=muxed");
 
 	@TempDir
 	Path temp;
@@ -307,14 +308,28 @@ class HlsTranscodeCacheTest {
 
 	@Test
 	void preservesAMuxedRenditionAlongsideAlternativeAudio() throws Exception {
-		var muxed = List.of("-map", "0:V", "-map", "0:a:0", "-c:v", "libx264", "-c:a", "aac", "-metadata", "title=muxed");
 		assertEquals(List.of("audio:0.0", "muxed:0.0"), readTogether(
-			open(0, "NONE_AAC-LC_1", AUDIO), open(0, "LD_AAC-LC_0", muxed)));
+			open(0, "NONE_AAC-LC_1", AUDIO), open(0, "LD_AAC-LC_0", MUXED)));
 		assertEquals(1, Files.readAllLines(temp.resolve("starts")).size());
 		var args = Files.readAllLines(temp.resolve("arguments"));
 		assertEquals(2, args.stream().filter("-c:a"::equals).count());
 		assertEquals(2, args.stream().filter("-bsf:a"::equals).count());
 		assertTrue(args.indexOf("title=muxed") < args.indexOf("title=audio"));
+	}
+
+	@Test
+	void onlyCreatesAlternativeAudioAfterItIsRequested() throws Exception {
+		assertEquals("muxed:0.0", contents(open(0, "LD_AAC-LC_0", MUXED)));
+		assertEquals("muxed:18.0", contents(open(3, "LD_AAC-LC_0", MUXED)));
+		assertEquals(List.of("0.0"), Files.readAllLines(temp.resolve("starts")));
+		var args = Files.readAllLines(temp.resolve("arguments"));
+		assertEquals(1, args.stream().filter("-f"::equals).count());
+		assertTrue(args.contains("0:a:0"));
+		assertFalse(args.contains("0:a:1"));
+
+		assertEquals("audio:0.0", contents(open(0, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals("audio:18.0", contents(open(3, "NONE_AAC-LC_1", AUDIO)));
+		assertEquals(List.of("0.0", "0.0"), Files.readAllLines(temp.resolve("starts")));
 	}
 
 	@Test

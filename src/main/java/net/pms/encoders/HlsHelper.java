@@ -28,8 +28,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.StringTokenizer;
 import net.pms.Messages;
-import net.pms.PMS;
-import net.pms.configuration.UmsConfiguration;
 import net.pms.media.MediaInfo;
 import net.pms.media.MediaLang;
 import net.pms.media.audio.MediaAudio;
@@ -57,7 +55,6 @@ import org.apache.commons.lang3.StringUtils;
  * You SHOULD NOT use HE-AAC if your audio bit rate is above 64 kbit/s.
  */
 public class HlsHelper {
-	private static final UmsConfiguration CONFIGURATION = PMS.getConfiguration();
 	private static final String NONE_CONF_NAME = "NONE";
 	private static final String COPY_CONF_NAME = "COPY";
 	private static final DateTimeFormatter CHAPTERS_TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
@@ -175,7 +172,7 @@ public class HlsHelper {
 			MediaAudio mediaAudioDefault = null;
 			if (!mediaInfo.getAudioTracks().isEmpty()) {
 				//try to find the preferred language
-				StringTokenizer st = new StringTokenizer(CONFIGURATION.getAudioLanguages(), ",");
+				StringTokenizer st = new StringTokenizer(renderer.getUmsConfiguration().getAudioLanguages(), ",");
 				while (st.hasMoreTokens() && mediaAudioDefault == null) {
 					String lang = st.nextToken().trim();
 					for (MediaAudio mediaAudio : mediaInfo.getAudioTracks()) {
@@ -190,6 +187,14 @@ public class HlsHelper {
 					HlsAudioConfiguration audioGroup = getAudioConfiguration(mediaAudioDefault);
 					if (audioGroup != null) {
 						audioGroups.add(audioGroup);
+					}
+				}
+				if (mediaAudioDefault == null) {
+					// The default track is already multiplexed into the video rendition.
+					// Never advertise it again as a separate audio playlist.
+					mediaAudioDefault = mediaInfo.getDefaultAudioTrack();
+					if (mediaAudioDefault == null) {
+						mediaAudioDefault = mediaInfo.getAudioTracks().getFirst();
 					}
 				}
 			}

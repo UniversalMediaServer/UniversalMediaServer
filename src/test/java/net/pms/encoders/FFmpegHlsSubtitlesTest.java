@@ -237,7 +237,8 @@ class FFmpegHlsSubtitlesTest {
 		assertFalse(command().contains("-filter_complex"));
 		String playlist = HlsHelper.getHLSm3u8(item, renderer, "/");
 		assertTrue(playlist.contains("TYPE=SUBTITLES"));
-		assertFalse(playlist.contains("DEFAULT=YES"));
+		assertFalse(playlist.lines().filter(line -> line.startsWith("#EXT-X-MEDIA:TYPE=SUBTITLES"))
+			.anyMatch(line -> line.contains("DEFAULT=YES")), playlist);
 		item.setParent(new FileTranscodeVirtualFolder(renderer, item));
 		assertTrue(command().contains("-filter_complex"));
 	}
