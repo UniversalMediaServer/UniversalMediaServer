@@ -22,12 +22,12 @@
     "private:removeconfig:macos": "rm -rf ~/Library/'Application Support'/UMS-tests"
   },
   "dependencies": {
-    "@mantine/core": "^9.7.4",
-    "@mantine/dropzone": "^9.7.4",
-    "@mantine/form": "^9.7.4",
-    "@mantine/hooks": "^9.7.4",
-    "@mantine/modals": "^9.7.4",
-    "@mantine/notifications": "^9.7.4",
+    "@mantine/core": "^9.9.1",
+    "@mantine/dropzone": "^9.9.1",
+    "@mantine/form": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
+    "@mantine/modals": "^9.9.1",
+    "@mantine/notifications": "^9.9.1",
     "@microsoft/fetch-event-source": "2.0.1",
     "@tabler/icons-react": "3.53.0",
     "axios": "1.22.0",
