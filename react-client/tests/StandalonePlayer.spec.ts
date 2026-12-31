@@ -84,6 +84,8 @@ for (const [name, metadata] of Object.entries(metadataOf)) {
     const poster = page.getByAltText(/poster|thumbnail/i)
     const width = await poster.evaluate(async (element: HTMLImageElement) => {
       await element.decode()
+      // The poster column can still shrink as the navbar opens.
+      await Promise.all(element.closest('main')!.getAnimations().map(animation => animation.finished))
       return element.clientWidth
     })
 
