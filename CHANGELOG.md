@@ -9,6 +9,7 @@
 - Bump `@mantine/hooks` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
 - Bump `@mantine/modals` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
 - Bump `@mantine/notifications` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `axios` from 1.22.0 to 1.23.0 ([#6619](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6619))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
 
