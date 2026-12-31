@@ -12,6 +12,7 @@
 - Bump `axios` from 1.22.0 to 1.23.0 ([#6619](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6619))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
+- Bump `org.junit.platform:junit-platform-launcher` from 6.1.2 to 6.1.3 ([#6616](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6616))
 
 ## [15.11.1](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.0...15.11.1) (2026-12-27)
 
