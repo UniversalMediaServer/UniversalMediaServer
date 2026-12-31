@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Dependencies
+- Bump `@mantine/core` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `@mantine/dropzone` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `@mantine/form` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `@mantine/hooks` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `@mantine/modals` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `@mantine/notifications` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
+- Bump `axios` from 1.22.0 to 1.23.0 ([#6619](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6619))
 - Bump `ch.qos.logback:logback-classic` from 1.6.7 to 1.6.10 ([#6617](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6617))
 - Bump `ch.qos.logback:logback-core` from 1.6.7 to 1.6.10 ([#6617](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6617))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
