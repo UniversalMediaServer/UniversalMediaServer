@@ -123,7 +123,10 @@ public class WebStream extends StoreItem {
 				lastStreamError = null;
 				return input;
 			}
-			URLConnection connection = new URL(url).openConnection();
+			if (url == null) {
+				throw new MalformedURLException("URL is null");
+			}
+			URLConnection connection = URI.create(url).toURL().openConnection();
 			if (isUnboundedLiveStream()) {
 				connection.setConnectTimeout(10000);
 				connection.setReadTimeout(10000);
@@ -131,7 +134,7 @@ public class WebStream extends StoreItem {
 			InputStream input = connection.getInputStream();
 			lastStreamError = null;
 			return input;
-		} catch (IOException e) {
+		} catch (IOException | IllegalArgumentException e) {
 			LOGGER.error("cannot read input stream from {}", url, e);
 			lastStreamError = e.getMessage();
 		}

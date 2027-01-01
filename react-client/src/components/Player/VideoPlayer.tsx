@@ -39,7 +39,7 @@ const VideoPlayer = (vpOptions: VideoPlayerOption) => {
     options.qualityLevels = true
     options.userActions = {
       hotkeys: function (event: KeyboardEvent) {
-        if (event.which === 32) {
+        if (event.key === ' ') {
           if (this.paused()) {
             this.play()
           }
@@ -47,16 +47,16 @@ const VideoPlayer = (vpOptions: VideoPlayerOption) => {
             this.pause()
           }
         }
-        if (event.which === 37) {
+        if (event.key === 'ArrowLeft') {
           const currentTime = this.currentTime() || 0
           this.currentTime(Math.max(0, currentTime - 15))
         }
-        if (event.which === 39) {
+        if (event.key === 'ArrowRight') {
           const currentTime = this.currentTime() || 0
           const duration = (this.liveTracker && this.liveTracker.isLive()) ? this.liveTracker.seekableEnd() : this.duration() || 0
           this.currentTime(Math.min(currentTime + 15, duration))
         }
-        if (event.which === 70) {
+        if (event.key === 'f' || event.key === 'F') {
           if (this.isFullscreen() === true) {
             if (!this.isFullWindow) {
               this.exitFullscreen()

@@ -490,7 +490,7 @@ public class FilePermissions {
 			String.format(
 				"UMS_folder_write_test_%d_%d.tmp",
 				System.currentTimeMillis(),
-				Thread.currentThread().getId()
+				Thread.currentThread().threadId()
 			)
 		);
 
