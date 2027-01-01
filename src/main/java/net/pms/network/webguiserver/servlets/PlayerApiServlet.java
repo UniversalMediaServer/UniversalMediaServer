@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.BufferedOutputStream;
@@ -191,6 +192,8 @@ public class PlayerApiServlet extends GuiHttpServlet {
 				}
 				case "/logout" -> {
 					ConnectedRenderers.removeWebPlayerRenderer(uuid);
+					Cookie tokenCookie = AuthService.getAuthCookie("", req.isSecure(), true);
+					resp.addCookie(tokenCookie);
 					respond(req, resp, "{}", 200, "application/json");
 				}
 				case "/play" -> {

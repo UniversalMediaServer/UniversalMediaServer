@@ -21,6 +21,7 @@ import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.*;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Date;
 import java.util.List;
@@ -41,6 +42,7 @@ public class AuthService {
 	private static final UmsConfiguration CONFIGURATION = PMS.getConfiguration();
 	private static final String JWT_SECRET = CONFIGURATION.getJwtSecret();
 	private static final int TWO_HOURS_IN_MS = 7200000;
+	private static final int TWO_HOURS_IN_SECONDS = 7200;
 	private static final String JWT_ISSUER = "UMS";
 
 	public static String signJwt(int id, String host) {
@@ -115,6 +117,23 @@ public class AuthService {
 		return null;
 	}
 
+	public static Cookie getAuthCookie(String token, boolean isSecure) {
+		return getAuthCookie(token, isSecure, false);
+	}
+
+	public static Cookie getAuthCookie(String token, boolean isSecure, boolean remove) {
+		Cookie cookie = new Cookie("token", token);
+		int expires = remove ? 0 : TWO_HOURS_IN_SECONDS;
+
+		cookie.setAttribute("SameSite", "Strict");
+		cookie.setHttpOnly(true);
+		cookie.setMaxAge(expires);
+		cookie.setPath("/");
+		cookie.setSecure(isSecure);
+
+		return cookie;
+	}
+
 	public static Account getAccountLoggedIn(List<String> authHeaders, String host, boolean isLocalhost) {
 		if (!isEnabled() || (isLocalhost && isLocalhostAsAdmin())) {
 			return AccountService.getFakeAdminAccount();
@@ -133,9 +152,30 @@ public class AuthService {
 		) {
 			return AccountService.getFakeAdminAccount();
 		}
+
 		if (authHeader == null) {
-			return null;
+
+			if (req.getCookies() == null) {
+				return null;
+			} else {
+				Cookie[] cookies = req.getCookies();
+				Cookie tokenCookie = null;
+
+				for (Cookie cookie : cookies) {
+					if (cookie.getName().equals("token")) {
+						tokenCookie = cookie;
+						break;
+					}
+				}
+
+				if (tokenCookie != null) {
+					return getAccountLoggedIn(tokenCookie.getValue(), req.getRemoteAddr());
+				}
+
+				return null;
+			}
 		}
+
 		return getAccountLoggedIn(authHeader, req.getRemoteAddr());
 	}
 
