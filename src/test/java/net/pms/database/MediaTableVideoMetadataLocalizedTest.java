@@ -30,28 +30,40 @@ public class MediaTableVideoMetadataLocalizedTest {
 			var statement = scanner.createStatement()) {
 			MediaTableTablesVersions.checkTable(scanner);
 			MediaTableTVSeries.checkTable(scanner);
-			statement.execute("CREATE TABLE VIDEO_METADATA(FILEID BIGINT PRIMARY KEY, TVSERIESID BIGINT)");
+			statement.execute("CREATE TABLE VIDEO_METADATA(FILEID BIGINT PRIMARY KEY, TVSERIESID BIGINT, TITLE VARCHAR)");
 			MediaTableVideoMetadataLocalized.checkTable(scanner);
 
 			scanner.setAutoCommit(false);
 			Long id = MediaTableTVSeries.set(scanner, "Series", 2020);
 			assertNotNull(id);
-			lookup(worker, id, true);
+			lookup(worker, id, true, "en-gb");
 			assertTrue(MediaTableVideoMetadataLocalized.getAllVideoMetadataLocalized(worker, id, true).isEmpty());
 
 			scanner.commit();
-			lookup(worker, id, true);
-			assertNotNull(lookup(worker, id, true));
-			lookup(worker, id, false);
+			statement.executeUpdate("UPDATE TV_SERIES SET TITLE = 'Updated'");
+			lookup(worker, id, true, "en-gb");
+			assertNotNull(lookup(worker, id, true, "en-gb"));
+			lookup(worker, id, false, "en-gb");
 			assertTrue(MediaTableVideoMetadataLocalized.getAllVideoMetadataLocalized(worker, id, false).isEmpty());
 
-			MediaTableTVSeries.cleanup(scanner);
-			statement.execute("INSERT INTO VIDEO_METADATA(FILEID) VALUES (" + id + ")");
 			scanner.commit();
-			lookup(worker, id, true);
+			MediaTableTVSeries.cleanup(scanner);
+			lookup(worker, id, true, "fr");
+			scanner.rollback();
+			assertNotNull(lookup(worker, id, true, "fr"));
+
+			MediaTableTVSeries.cleanup(scanner);
+			try (var insert = scanner.prepareStatement("INSERT INTO VIDEO_METADATA(FILEID) VALUES (?)")) {
+				insert.setLong(1, id);
+				insert.executeUpdate();
+			}
+			scanner.commit();
+			lookup(worker, id, true, "en-gb");
 			assertTrue(MediaTableVideoMetadataLocalized.getAllVideoMetadataLocalized(worker, id, true).isEmpty());
-			lookup(worker, id, false);
-			assertNotNull(lookup(worker, id, false));
+			statement.executeUpdate("UPDATE VIDEO_METADATA SET TITLE = 'Updated'");
+			lookup(worker, id, false, "en-gb");
+			assertNotNull(lookup(worker, id, false, "en-gb"));
+			scanner.rollback();
 			assertTrue(errors.list.isEmpty(), errors.list::toString);
 		} finally {
 			logger.setLevel(previous);
@@ -60,7 +72,7 @@ public class MediaTableVideoMetadataLocalizedTest {
 		}
 	}
 
-	private static VideoMetadataLocalized lookup(Connection worker, Long id, boolean series) {
-		return MediaTableVideoMetadataLocalized.getVideoMetadataLocalized(worker, id, series, "en-gb", null, series ? "tv" : "movie", null, null, null);
+	private static VideoMetadataLocalized lookup(Connection worker, Long id, boolean series, String language) {
+		return MediaTableVideoMetadataLocalized.getVideoMetadataLocalized(worker, id, series, language, null, series ? "tv" : "movie", null, null, null);
 	}
 }
