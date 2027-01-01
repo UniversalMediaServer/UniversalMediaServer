@@ -894,7 +894,7 @@ public class TMDB {
 			MediaInfoStore.updateTvEpisodesTvSeriesId(tvSeriesId, newTvSeriesId);
 			return true;
 		} catch (IOException | SQLException ex) {
-			LOGGER.trace("Error in updateTvShowMetadata:", ex);
+			LOGGER.error("Error in updateTvShowMetadata:", ex);
 		} finally {
 			MediaDatabase.close(connection);
 		}
