@@ -422,7 +422,7 @@ public class UmsContentDirectoryService {
 				SortedHeaderMap headers = UmsRemoteClientInfo.getHeaders(remoteClientInfo);
 				RendererConfiguration profile = RendererConfigurations.getRendererConfigurationByHeaders(headers);
 				if (profile != null && profile.useRendererProfileForBrowsing()) {
-					Renderer renderer = ConnectedRenderers.getRendererConfigurationByHeaders(headers, remoteClientInfo.getRemoteAddress());
+					Renderer renderer = ConnectedRenderers.resolve(remoteClientInfo.getRemoteAddress(), profile);
 					if (renderer != null) {
 						return renderer;
 					}
