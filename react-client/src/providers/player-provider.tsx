@@ -18,7 +18,6 @@ import { useSessionStorage } from '@mantine/hooks'
 import axios, { AxiosError, AxiosResponse } from 'axios'
 import { ReactNode, useEffect, useState } from 'react'
 import { useMatch } from 'react-router'
-import videojs from 'video.js'
 
 import PlayerContext from '../contexts/player-context'
 import { I18nInterface } from '../services/i18n-service'
@@ -26,6 +25,7 @@ import { SessionInterface } from '../services/session-service'
 import { playerApiUrl } from '../utils'
 import { showError, showWarning } from '../utils/notifications'
 import { PlayerRemoteAction } from '../services/player-service'
+import { getWebPlayer } from '../utils/web-player'
 
 const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18n: I18nInterface, session: SessionInterface }) => {
   const match = useMatch('/player/:req/:id')
@@ -57,8 +57,8 @@ const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18
 
   const setPlayerVolume = (volume: number) => {
     try {
-      const player = videojs.getPlayer('player')
-      player?.volume(volume / 100)
+      const player = getWebPlayer()
+      if (player && Number.isFinite(volume)) player.volume = Math.max(0, Math.min(1, volume / 100))
     }
     catch (error) {
       console.log('volume', error)
@@ -68,8 +68,8 @@ const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18
   const mutePlayer = () => {
     console.log('mute')
     try {
-      const player = videojs.getPlayer('player')
-      player?.muted(true)
+      const player = getWebPlayer()
+      if (player) player.muted = true
     }
     catch (error) {
       console.log('mute', error)
@@ -78,7 +78,7 @@ const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18
 
   const pausePlayer = () => {
     try {
-      const player = videojs.getPlayer('player')
+      const player = getWebPlayer()
       player?.pause()
     }
     catch (error) {
@@ -88,7 +88,7 @@ const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18
 
   const stopPlayer = () => {
     try {
-      const player = videojs.getPlayer('player')
+      const player = getWebPlayer()
       player?.pause()
     }
     catch (error) {
@@ -99,7 +99,7 @@ const PlayerProvider = ({ children, i18n, session }: { children?: ReactNode, i18
   async function playPlayer() {
     // most browser does not autoplay or script play.
     try {
-      const player = videojs.getPlayer('player')
+      const player = getWebPlayer()
       await player?.play()
     }
     catch {

@@ -19,7 +19,8 @@
     "private:copy-bin:macos-arm": "mkdir -p ../osx;cp -f ../target/bin/osx/arm/ffmpeg ../osx/ffmpeg;cp -f ../target/bin/osx/youtube-dl ../osx/youtube-dl",
     "private:copy-jar": "cp -f ../target/ums-*-jar-with-dependencies.jar ../ums-testserver.jar",
     "private:ensure-file-permissions": "chmod +x ../runtestserver.sh;chmod +x ../ums-testserver.jar",
-    "private:removeconfig:macos": "rm -rf ~/Library/'Application Support'/UMS-tests"
+    "private:removeconfig:macos": "rm -rf ~/Library/'Application Support'/UMS-tests",
+    "test:player-migration": "playwright test --config playwright.player.config.ts"
   },
   "dependencies": {
     "@mantine/core": "^9.9.1",
@@ -30,6 +31,8 @@
     "@mantine/notifications": "^9.9.1",
     "@microsoft/fetch-event-source": "2.0.1",
     "@tabler/icons-react": "3.53.0",
+    "@videojs/hlsjs-video": "10.7.0",
+    "@videojs/react": "10.7.0",
     "axios": "1.23.0",
     "jwt-decode": "4.0.0",
     "lodash": "4.18.1",
@@ -38,8 +41,7 @@
     "react-dom": "19.2.8",
     "react-movable": "3.4.1",
     "react-router": "7.18.7",
-    "react-use-websocket": "4.13.0",
-    "video.js": "8.23.7"
+    "react-use-websocket": "4.13.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

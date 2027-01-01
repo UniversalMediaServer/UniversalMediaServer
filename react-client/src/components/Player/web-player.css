@@ -1,0 +1,63 @@
+#videodiv .ums-video-skin {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: auto;
+  background: #000;
+}
+
+.ums-video-skin video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ums-video-skin .ums-audio-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ums-video-skin .ums-player-actions {
+  position: absolute;
+  top: 3.25rem;
+  right: .75rem;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .25rem;
+  max-width: calc(100% - 1.5rem);
+}
+
+.ums-video-skin:not([data-controls-visible]) .ums-player-actions:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ums-video-skin .ums-player-actions :is(button, a, select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 75%);
+  border: 1px solid rgb(255 255 255 / 35%);
+  color: #fff;
+  border-radius: .25rem;
+  padding: .5rem;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.ums-video-skin .ums-player-actions :is(button, a, select):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.ums-video-skin .ums-styled-subtitles::cue {
+  color: var(--ums-subtitle-color, white);
+  font-family: var(--ums-subtitle-font, sans-serif);
+  font-size: var(--ums-subtitle-size, 100%);
+}
