@@ -40,6 +40,7 @@ import net.pms.store.item.VirtualVideoActionLocalized;
 import net.pms.store.utils.StoreResourceSorter;
 import net.pms.util.FileUtil;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -204,8 +205,8 @@ public class StoreContainer extends StoreResource {
 
 						if (renderer.getUmsConfiguration().isShowRecentlyPlayedFolder()) {
 							transcodingSettings = item.getTranscodingSettings();
-						} else if (StringUtils.endsWith(currentName, "]") ||
-							(getParent() != null && StringUtils.endsWith(getParent().getName(), "]"))) {
+						} else if (Strings.CS.endsWith(currentName, "]") ||
+							(getParent() != null && Strings.CS.endsWith(getParent().getName(), "]"))) {
 							// Only a name ending in ']' can contain a preferred-engine suffix.
 							for (TranscodingSettings tSettings : TranscodingSettings.getTranscodingsSettings(item)) {
 								String end = "[" + tSettings.getEngine().getEngineId().toString() + "]";

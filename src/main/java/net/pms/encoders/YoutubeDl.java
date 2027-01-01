@@ -153,7 +153,7 @@ public class YoutubeDl extends FFMpegVideo {
 			// basename of the named pipe:
 			String fifoName = String.format(
 				"youtubedl_%d_%d",
-				Thread.currentThread().getId(),
+				Thread.currentThread().threadId(),
 				System.currentTimeMillis()
 			);
 			pipe = PlatformUtils.INSTANCE.getPipeProcess(fifoName);
