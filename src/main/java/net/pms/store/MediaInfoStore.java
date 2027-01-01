@@ -472,25 +472,16 @@ public class MediaInfoStore {
 		return tvSeriesMetadata;
 	}
 
-	public static void updateTvSeriesMetadata(final TvSeriesMetadata tvSeriesMetadata, final Long tvSeriesId) {
-		if (tvSeriesId == null || tvSeriesId < 0) {
-			return;
+	/**
+	 * Save the series on the connection that created it. The translation worker and
+	 * the poster store use separate connections and need the committed series.
+	 */
+	public static void updateTvSeriesMetadata(final Connection connection, final TvSeriesMetadata tvSeriesMetadata) throws SQLException {
+		MediaTableTVSeries.updateAPIMetadata(connection, tvSeriesMetadata);
+		if (!connection.getAutoCommit()) {
+			connection.commit();
 		}
-		if (tvSeriesMetadata == null) {
-			LOGGER.warn("Couldn't update Tv Series Metadata for \"{}\" because there is no media information", tvSeriesId);
-			return;
-		}
-		Connection connection = null;
-		try {
-			connection = MediaDatabase.getConnectionIfAvailable();
-			if (connection != null) {
-				MediaTableTVSeries.updateAPIMetadata(connection, tvSeriesMetadata, tvSeriesId);
-			}
-		} finally {
-			MediaDatabase.close(connection);
-		}
-		//update referenced objects
-		TvSeriesMetadata storedTvSeriesMetadata = getTvSeriesMetadataStored(tvSeriesId);
+		TvSeriesMetadata storedTvSeriesMetadata = getTvSeriesMetadataStored(tvSeriesMetadata.getTvSeriesId());
 		if (storedTvSeriesMetadata != null) {
 			storedTvSeriesMetadata.update(tvSeriesMetadata);
 		}

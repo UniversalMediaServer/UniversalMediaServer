@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### General
+- Fix missing TV series metadata and translations during a library scan (#6621)
+
 ### Dependencies
 - Bump `@mantine/core` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))
 - Bump `@mantine/dropzone` from 9.8.2 to 9.9.1 ([#6618](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6618))

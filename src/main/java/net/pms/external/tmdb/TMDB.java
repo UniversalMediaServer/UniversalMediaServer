@@ -584,22 +584,14 @@ public class TMDB {
 	}
 
 	/**
-	 * Performs a database lookup for the TV series, and a TMDB lookup if it
-	 * does not already exist with TMDB data.
+	 * Saves the TMDB series details before starting translation and poster lookups.
 	 *
-	 * Also writes the poster from TMDB to the thumbnail in the database.
-	 *
-	 * Also standardizes the series name across the episode records in the FILES
-	 * table.
-	 *
-	 * @param connection
-	 * @param tvDetails
-	 * @param titleFromFilename
-	 * @param videoMetadata
-	 *
-	 * @return the db TvSeriesId.
+	 * @param connection the connection used for the metadata lookup
+	 * @param tvDetails the series details returned by TMDB
+	 * @return the stored series metadata, or null if no series was found
+	 * @throws SQLException if the metadata cannot be saved
 	 */
-	private static TvSeriesMetadata setTvShowMetadata(final Connection connection, TvDetailsSchema tvDetails) {
+	static TvSeriesMetadata setTvShowMetadata(final Connection connection, TvDetailsSchema tvDetails) throws SQLException {
 		if (tvDetails == null) {
 			return null;
 		}
@@ -681,7 +673,7 @@ public class TMDB {
 		//clear old localized values
 		tvSeriesMetadata.setTranslations(null);
 		MediaTableVideoMetadataLocalized.clearVideoMetadataLocalized(connection, tvSeriesId, true);
-		MediaInfoStore.updateTvSeriesMetadata(tvSeriesMetadata, tvSeriesId);
+		MediaInfoStore.updateTvSeriesMetadata(connection, tvSeriesMetadata);
 
 		//ensure we have the default translation
 		tvSeriesMetadata.ensureHavingTranslation(null);
@@ -690,7 +682,7 @@ public class TMDB {
 		if (!StringUtils.isBlank(tvSeriesMetadata.getPoster(null))) {
 			DLNAThumbnail thumbnail = JavaHttpClient.getThumbnail(tvSeriesMetadata.getPoster(null));
 			if (thumbnail != null) {
-				Long thumbnailId = ThumbnailStore.getIdForTvSeries(thumbnail, tvSeriesId, ThumbnailSource.TMDB_LOC);
+				Long thumbnailId = ThumbnailStore.getId(thumbnail);
 				tvSeriesMetadata.setThumbnailSource(ThumbnailSource.TMDB_LOC);
 				tvSeriesMetadata.setThumbnailId(thumbnailId);
 				MediaTableTVSeries.updateThumbnailId(connection, tvSeriesId, thumbnailId, ThumbnailSource.TMDB_LOC.toString());
@@ -715,7 +707,7 @@ public class TMDB {
 	 *
 	 * @return the db TvSeriesId.
 	 */
-	private static Long insertTvShowMetadata(final Connection connection, String titleFromFilename, MediaVideoMetadata videoMetadata, TvDetailsSchema tvDetails) {
+	private static Long insertTvShowMetadata(final Connection connection, String titleFromFilename, MediaVideoMetadata videoMetadata, TvDetailsSchema tvDetails) throws SQLException {
 		Long tvSeriesId = null;
 
 		/*
@@ -894,12 +886,15 @@ public class TMDB {
 			}
 			TvDetailsSchema tvDetails = getTvShowInfo(tvShowId);
 			TvSeriesMetadata tvSeriesMetadata = setTvShowMetadata(connection, tvDetails);
+			if (tvSeriesMetadata == null) {
+				return false;
+			}
 			Long newTvSeriesId = tvSeriesMetadata.getTvSeriesId();
 			//update related tv episodes
 			MediaInfoStore.updateTvEpisodesTvSeriesId(tvSeriesId, newTvSeriesId);
 			return true;
-		} catch (IOException ex) {
-			LOGGER.trace("Error in updateTvShowMetadata:", ex);
+		} catch (IOException | SQLException ex) {
+			LOGGER.error("Error in updateTvShowMetadata:", ex);
 		} finally {
 			MediaDatabase.close(connection);
 		}
