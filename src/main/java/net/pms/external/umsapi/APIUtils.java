@@ -654,7 +654,7 @@ public class APIUtils {
 	 * @param tmdbTvIDFromAPI
 	 * @return the tvSeriesId of the series.
 	 */
-	private static Long setTVSeriesInfo(final Connection connection, String titleFromFilename, Integer startYear, String titleSimplifiedFromFilename, File file, MediaVideoMetadata videoMetadata, String seriesIMDbIDFromAPI, Long tmdbTvIDFromAPI) {
+	private static Long setTVSeriesInfo(final Connection connection, String titleFromFilename, Integer startYear, String titleSimplifiedFromFilename, File file, MediaVideoMetadata videoMetadata, String seriesIMDbIDFromAPI, Long tmdbTvIDFromAPI) throws SQLException {
 		/*
 		 * Get the TV series metadata from our database, or from our API if it's not
 		 * in our database yet, and persist it to our database.
@@ -833,20 +833,20 @@ public class APIUtils {
 				if (posterFromApi != null) {
 					DLNAThumbnail thumbnail = JavaHttpClient.getThumbnail(posterFromApi);
 					if (thumbnail != null) {
-						Long thumbnailId = ThumbnailStore.getIdForTvSeries(thumbnail, tvSeriesId, ThumbnailSource.TMDB);
+						Long thumbnailId = ThumbnailStore.getId(thumbnail);
 						tvSeriesMetadata.setThumbnailSource(ThumbnailSource.TMDB);
 						tvSeriesMetadata.setThumbnailId(thumbnailId);
 					}
 				}
 
-				MediaInfoStore.updateTvSeriesMetadata(tvSeriesMetadata, tvSeriesId);
 				tvSeriesMetadata.setTvSeriesId(tvSeriesId);
+				MediaInfoStore.updateTvSeriesMetadata(connection, tvSeriesMetadata);
 			}
 			//update MediaVideoMetadata
 			if (videoMetadata != null) {
 				LOGGER.trace("Setting Episode TvSeriesMetadata {}", tvSeriesMetadata.getTitle());
 				if (tvSeriesMetadata.getTvSeriesId() != null) {
-					videoMetadata.setSeriesMetadata(MediaInfoStore.getTvSeriesMetadata(videoMetadata.getTvSeriesId()));
+					videoMetadata.setSeriesMetadata(MediaInfoStore.getTvSeriesMetadata(tvSeriesMetadata.getTvSeriesId()));
 					if (!tvSeriesMetadata.getTvSeriesId().equals(videoMetadata.getTvSeriesId())) {
 						LOGGER.trace("Replacing Episode TvSeriesId from {} to {}", videoMetadata.getTvSeriesId(), tvSeriesMetadata.getTvSeriesId());
 						videoMetadata.setTvSeriesId(tvSeriesMetadata.getTvSeriesId());

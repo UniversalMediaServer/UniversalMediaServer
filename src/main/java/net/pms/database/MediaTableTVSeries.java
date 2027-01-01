@@ -546,19 +546,16 @@ public final class MediaTableTVSeries extends MediaTable {
 	}
 
 	/**
-	 * Updates an existing row with information from our API.
+	 * Updates the series and its related metadata in the caller's transaction.
 	 *
 	 * @param connection the db connection
-	 * @param seriesMetadata
-	 * @param tvSeriesId
+	 * @param seriesMetadata the metadata including the local series ID
+	 * @throws SQLException if the series cannot be updated
 	 */
-	public static void updateAPIMetadata(final Connection connection, final TvSeriesMetadata seriesMetadata, final Long tvSeriesId) {
+	public static void updateAPIMetadata(final Connection connection, final TvSeriesMetadata seriesMetadata) throws SQLException {
+		Long tvSeriesId = seriesMetadata.getTvSeriesId();
 		if (connection == null || tvSeriesId == null || tvSeriesId < 0) {
-			return;
-		}
-		if (seriesMetadata == null) {
-			LOGGER.warn("Couldn't write API data for \"{}\" to the database because there is no media information");
-			return;
+			throw new SQLException("Missing connection or TV series ID");
 		}
 		String title = seriesMetadata.getTitle();
 		try {
@@ -633,10 +630,8 @@ public final class MediaTableTVSeries extends MediaTable {
 						}
 						rs.updateString(COL_VOTES, seriesMetadata.getVotes());
 						rs.updateRow();
-						connection.commit();
 					} else {
-						LOGGER.debug("Couldn't find \"{}\" in the database when trying to store data from our API", title);
-						return;
+						throw new SQLException("TV series " + tvSeriesId + " was not found");
 					}
 				}
 			}
@@ -646,9 +641,8 @@ public final class MediaTableTVSeries extends MediaTable {
 			MediaTableVideoMetadataDirectors.set(connection, null, seriesMetadata.getDirectors(), tvSeriesId);
 			MediaTableVideoMetadataGenres.set(connection, null, seriesMetadata.getGenres(), tvSeriesId);
 			MediaTableVideoMetadataRatings.set(connection, null, seriesMetadata.getRatings(), tvSeriesId);
-			connection.commit();
 		} catch (SQLException e) {
-			LOGGER.error(LOG_ERROR_WHILE_VAR_IN, DATABASE_NAME, "inserting API data to TV series entry", title, TABLE_NAME, e.getMessage());
+			throw new SQLException("Could not save API metadata for TV series " + tvSeriesId, e);
 		}
 	}
 
