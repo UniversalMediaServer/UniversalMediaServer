@@ -613,12 +613,16 @@ public class MediaServerServlet extends MediaServerHttpServlet {
 						if (contentFeatures != null) {
 							resp.setHeader("ContentFeatures.DLNA.ORG", DlnaHelper.getDlnaImageContentFeatures(item, imageProfile, false));
 						}
-						if (inputStream != null && range != null && range.getEnd() > 0) {
-							status = HttpServletResponse.SC_PARTIAL_CONTENT;
-							if (range.getStart() > 0) {
+						if (inputStream != null) {
+							// The image may have been converted, so its length can differ from the file's
+							int imageLength = inputStream.available();
+							range = getRange(req.getHeader("Range"), imageLength);
+							if (range != null) {
+								status = HttpServletResponse.SC_PARTIAL_CONTENT;
 								inputStream.skip(range.getStart());
+								inputStream = new SizeLimitInputStream(inputStream, range.getEnd() - range.getStart() + 1);
+								resp.setHeader("Content-Range", "bytes " + range.getStart() + "-" + range.getEnd() + "/" + imageLength);
 							}
-							inputStream = StoreItem.wrap(inputStream, range.getEnd(), range.getStart());
 						}
 					}
 				} catch (IOException ie) {
