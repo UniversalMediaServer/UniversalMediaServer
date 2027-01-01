@@ -25,6 +25,7 @@ import java.util.Map;
 import net.pms.external.tmdb.TMDB;
 import net.pms.media.video.metadata.VideoMetadataLocalized;
 import org.apache.commons.lang3.StringUtils;
+import org.h2.api.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -71,6 +72,8 @@ public final class MediaTableVideoMetadataLocalized extends MediaTable {
 	private static final String SQL_GET_ALL_LANGUAGE_FILEID = SELECT_ALL + FROM + TABLE_NAME + WHERE + TABLE_COL_LANGUAGE + EQUAL + PARAMETER + AND + TABLE_COL_FILEID + EQUAL + PARAMETER;
 	private static final String SQL_GET_ALL_LANGUAGE_TVSERIESID = SELECT_ALL + FROM + TABLE_NAME + WHERE + TABLE_COL_LANGUAGE + EQUAL + PARAMETER + AND + TABLE_COL_TVSERIESID + EQUAL + PARAMETER;
 	private static final String SQL_GET_TVSERIESID_SIMPLIFIEDTITLE = SELECT + COL_TVSERIESID + FROM + TABLE_NAME + WHERE + TABLE_COL_TVSERIESID + IS_NOT_NULL + AND + "REGEXP_REPLACE(LOWER(" + COL_TITLE + "), '[^a-z0-9]', '')" + EQUAL + PARAMETER;
+	private static final String SQL_HAS_SERIES = SELECT + "1" + FROM + MediaTableTVSeries.TABLE_NAME + WHERE + MediaTableTVSeries.TABLE_COL_ID + EQUAL + PARAMETER;
+	private static final String SQL_HAS_VIDEO = SELECT + "1" + FROM + MediaTableVideoMetadata.TABLE_NAME + WHERE + MediaTableVideoMetadata.TABLE_COL_FILEID + EQUAL + PARAMETER;
 	private static final String SQL_DELETE_FILEID = DELETE_FROM + TABLE_NAME + WHERE + TABLE_COL_FILEID + EQUAL + PARAMETER;
 	private static final String SQL_DELETE_TVSERIESID = DELETE_FROM + TABLE_NAME + WHERE + TABLE_COL_TVSERIESID + EQUAL + PARAMETER;
 
@@ -158,6 +161,15 @@ public final class MediaTableVideoMetadataLocalized extends MediaTable {
 		);
 	}
 
+	private static boolean hasParent(Connection connection, long id, boolean fromTvSeries) throws SQLException {
+		try (PreparedStatement ps = connection.prepareStatement(fromTvSeries ? SQL_HAS_SERIES : SQL_HAS_VIDEO)) {
+			ps.setLong(1, id);
+			try (ResultSet rs = ps.executeQuery()) {
+				return rs.next();
+			}
+		}
+	}
+
 	private static void set(final Connection connection, final Long id, final boolean fromTvSeries, final VideoMetadataLocalized metadata, final String language) {
 		if (id == null || id < 0 || StringUtils.isBlank(language)) {
 			return;
@@ -172,6 +184,10 @@ public final class MediaTableVideoMetadataLocalized extends MediaTable {
 			try (ResultSet rs = ps.executeQuery()) {
 				boolean isCreatingNewRecord = !rs.next();
 				if (isCreatingNewRecord) {
+					// The worker can run before the scan commits the parent.
+					if (!hasParent(connection, id, fromTvSeries)) {
+						return;
+					}
 					rs.moveToInsertRow();
 					rs.updateString(COL_LANGUAGE, StringUtils.left(language, SIZE_LANGUAGE));
 					rs.updateLong(fromTvSeries ? COL_TVSERIESID : COL_FILEID, id);
@@ -183,7 +199,14 @@ public final class MediaTableVideoMetadataLocalized extends MediaTable {
 				rs.updateString(COL_TAGLINE, metadata == null ? null : metadata.getTagline());
 				rs.updateString(COL_TITLE, metadata == null ? null : metadata.getTitle());
 				if (isCreatingNewRecord) {
-					rs.insertRow();
+					try {
+						rs.insertRow();
+					} catch (SQLException e) {
+						// Cleanup can remove the parent between the check and the insert.
+						if (e.getErrorCode() != ErrorCode.REFERENTIAL_INTEGRITY_VIOLATED_PARENT_MISSING_1 || hasParent(connection, id, fromTvSeries)) {
+							throw e;
+						}
+					}
 				} else {
 					rs.updateRow();
 				}
