@@ -14,6 +14,7 @@
 - Bump `ch.qos.logback:logback-core` from 1.6.7 to 1.6.10 ([#6617](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6617))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
 - Bump `com.github.junrar:junrar` from 7.6.1 to 8.1.2 ([#6484](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6484))
+- Bump `org.junit.platform:junit-platform-launcher` from 6.1.2 to 6.1.3 ([#6616](https://github.com/UniversalMediaServer/UniversalMediaServer/pull/6616))
 
 ## [15.11.1](https://github.com/UniversalMediaServer/UniversalMediaServer/compare/15.11.0...15.11.1) (2026-12-27)
 
