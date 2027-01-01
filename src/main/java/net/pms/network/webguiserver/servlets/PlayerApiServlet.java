@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.BufferedOutputStream;
@@ -133,6 +134,23 @@ public class PlayerApiServlet extends GuiHttpServlet {
 		}
 	}
 
+	/**
+	 * @return the logged in user ID, or 0
+	 */
+	protected static int getLoggedInUserId(HttpServletRequest req) {
+		int userId;
+		Account account = AuthService.getAccountLoggedIn(req);
+		if (account == null) {
+			userId = 0;
+		} else {
+			userId = account.getUser().getId();
+			if (userId == Integer.MAX_VALUE) {
+				userId = 0;
+			}
+		}
+		return userId;
+	}
+
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
 		try {
@@ -147,10 +165,15 @@ public class PlayerApiServlet extends GuiHttpServlet {
 				respondUnauthorized(req, resp);
 				return;
 			}
-			if (!renderer.havePermission(Permissions.WEB_PLAYER_BROWSE)) {
+
+			if (
+				!renderer.havePermission(Permissions.WEB_PLAYER_BROWSE) ||
+				renderer.getAccountUserId() != getLoggedInUserId(req)
+			) {
 				respondForbidden(req, resp);
 				return;
 			}
+
 			renderer.setActive(true);
 			var path = req.getPathInfo();
 			switch (path) {
@@ -169,6 +192,8 @@ public class PlayerApiServlet extends GuiHttpServlet {
 				}
 				case "/logout" -> {
 					ConnectedRenderers.removeWebPlayerRenderer(uuid);
+					Cookie tokenCookie = AuthService.getAuthCookie("", req.isSecure(), true);
+					resp.addCookie(tokenCookie);
 					respond(req, resp, "{}", 200, "application/json");
 				}
 				case "/play" -> {
@@ -267,17 +292,7 @@ public class PlayerApiServlet extends GuiHttpServlet {
 						String id = requestBody.get("id").getAsString();
 						boolean fullyPlayed = requestBody.get("fullyPlayed").getAsBoolean();
 
-						int userId;
-						Account account = AuthService.getAccountLoggedIn(req);
-						if (account == null) {
-							userId = 0;
-						} else {
-							userId = account.getUser().getId();
-							if (userId == Integer.MAX_VALUE) {
-								userId = 0;
-							}
-						}
-
+						int userId = getLoggedInUserId(req);
 						boolean changed = setFullyPlayed(renderer, id, fullyPlayed, userId);
 						if (changed) {
 							respond(req, resp, "{}", 200, "application/json");
@@ -325,6 +340,11 @@ public class PlayerApiServlet extends GuiHttpServlet {
 	}
 
 	private static synchronized WebGuiRenderer getRenderer(HttpServletRequest req, String uuid) {
+		Account account = AuthService.getPlayerAccountLoggedIn(req);
+		if (account == null) {
+			return null;
+		}
+
 		ConnectedRenderers.RENDERER_LOCK.lock();
 		try {
 			if (ConnectedRenderers.hasWebPlayerRenderer(uuid)) {
@@ -1094,7 +1114,10 @@ public class PlayerApiServlet extends GuiHttpServlet {
 			WebGuiRenderer renderer = getRenderer(req, data[2]);
 			if (renderer == null) {
 				respondUnauthorized(req, resp);
-			} else if (!renderer.havePermission(permissions)) {
+			} else if (
+				!renderer.havePermission(permissions) ||
+				renderer.getAccountUserId() != getLoggedInUserId(req)
+			) {
 				respondForbidden(req, resp);
 				return null;
 			}

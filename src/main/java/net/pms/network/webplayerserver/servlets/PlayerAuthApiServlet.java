@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -100,6 +101,8 @@ public class PlayerAuthApiServlet extends GuiHttpServlet {
 								if (account.havePermission(Permissions.WEB_PLAYER_BROWSE)) {
 									AccountService.setUserLogged(connection, account.getUser());
 									String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+									Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+									resp.addCookie(tokenCookie);
 									JsonObject jObject = new JsonObject();
 									jObject.add("token", new JsonPrimitive(token));
 									JsonElement jElement = GSON.toJsonTree(account);
@@ -163,6 +166,8 @@ public class PlayerAuthApiServlet extends GuiHttpServlet {
 									} else {
 										AccountService.setUserLogged(connection, account.getUser());
 										String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+										Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+										resp.addCookie(tokenCookie);
 										JsonObject jObject = new JsonObject();
 										jObject.add("token", new JsonPrimitive(token));
 										JsonElement jElement = GSON.toJsonTree(account);
@@ -191,6 +196,8 @@ public class PlayerAuthApiServlet extends GuiHttpServlet {
 					Account account = AuthService.getPlayerAccountLoggedIn(req);
 					if (account != null && account.havePermission(Permissions.WEB_PLAYER_BROWSE)) {
 						String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+						Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+						resp.addCookie(tokenCookie);
 						respond(req, resp, "{\"token\": \"" + token + "\"}", 200, "application/json");
 					} else {
 						respondUnauthorized(req, resp);

@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -133,6 +134,8 @@ public class AuthApiServlet extends GuiHttpServlet {
 							} else if (AccountService.validatePassword(data.getPassword(), account.getUser().getPassword())) {
 								AccountService.setUserLogged(connection, account.getUser());
 								String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+								Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+								resp.addCookie(tokenCookie);
 								JsonObject jObject = new JsonObject();
 								jObject.add("token", new JsonPrimitive(token));
 								JsonElement jElement = GSON.toJsonTree(account);
@@ -191,6 +194,8 @@ public class AuthApiServlet extends GuiHttpServlet {
 									} else {
 										AccountService.setUserLogged(connection, account.getUser());
 										String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+										Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+										resp.addCookie(tokenCookie);
 										JsonObject jObject = new JsonObject();
 										jObject.add("token", new JsonPrimitive(token));
 										JsonElement jElement = GSON.toJsonTree(account);
@@ -221,6 +226,8 @@ public class AuthApiServlet extends GuiHttpServlet {
 						String token = post.get("token").getAsString();
 						String newToken = AuthService.reSignJwt(token, req.getRemoteAddr());
 						if (newToken != null) {
+							Cookie tokenCookie = AuthService.getAuthCookie(newToken, req.isSecure());
+							resp.addCookie(tokenCookie);
 							respond(req, resp, "{\"token\": \"" + newToken + "\"}", 200, "application/json");
 						} else {
 							respondForbidden(req, resp);
@@ -245,6 +252,8 @@ public class AuthApiServlet extends GuiHttpServlet {
 								JsonObject jObject = new JsonObject();
 								jObject.add("noAdminFound", new JsonPrimitive(false));
 								String token = AuthService.signJwt(account.getUser().getId(), req.getRemoteAddr());
+								Cookie tokenCookie = AuthService.getAuthCookie(token, req.isSecure());
+								resp.addCookie(tokenCookie);
 								jObject.add("token", new JsonPrimitive(token));
 								jObject.add("account", AccountApiServlet.accountToJsonObject(account));
 								respond(req, resp, jObject.toString(), 200, "application/json");
