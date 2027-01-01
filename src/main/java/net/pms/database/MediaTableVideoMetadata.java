@@ -123,7 +123,11 @@ public class MediaTableVideoMetadata extends MediaTable {
 	public static final String TABLE_COL_TVSEASON = TABLE_NAME + "." + COL_TVSEASON;
 	public static final String TABLE_COL_ISSAMPLE = TABLE_NAME + "." + COL_ISSAMPLE;
 
-	public static final String TABLE_COL_FIRST_TVEPISODE = "CAST(REGEXP_SUBSTR(CONCAT('0', " + TABLE_COL_TVEPISODENUMBER + "), '\\d*') AS INTEGER)";
+	/**
+	 * The number to sort the episodes of a season by. The month and day of a
+	 * date like 02/24, and a half episode like 07.5 or 10 5, become a decimal.
+	 */
+	public static final String TABLE_COL_FIRST_TVEPISODE = "CAST(REGEXP_SUBSTR(CONCAT('0', TRANSLATE(" + TABLE_COL_TVEPISODENUMBER + ", '/ ', '..')), '\\d*(\\.\\d+)?') AS DECIMAL(10, 2))";
 
 	/**
 	 * SQL Jointures
