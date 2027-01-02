@@ -82,13 +82,8 @@ public abstract class JakartaServletUpnpStream extends UpnpStream {
 				}
 			}
 		} catch (EOFException e) {
-			/*
-			 * The client hung up while its request was being read - jetty reports that as
-			 * an "Early EOF". A control point that sends an action and closes without
-			 * waiting for the answer is not our error, so it does not belong in the log as
-			 * one. There is nobody left to send a status to either.
-			 */
-			LOGGER.debug("Client closed the connection during UPnP stream processing : {}", e.getMessage());
+			// The transport is closed; attempting a 500 response cannot reach the client.
+			LOGGER.debug("UPnP connection closed before the exchange completed: {}", e.getMessage());
 			LOGGER.trace("", e);
 			responseException(e);
 		} catch (IOException | RuntimeException e) {

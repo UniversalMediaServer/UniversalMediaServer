@@ -19,12 +19,11 @@ package net.pms.encoders;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import net.pms.configuration.FormatConfiguration;
 import net.pms.configuration.UmsConfiguration;
+import net.pms.io.InternalJavaProcessImpl;
 import net.pms.io.OutputParams;
 import net.pms.io.ProcessWrapper;
 import net.pms.media.MediaInfo;
-import net.pms.media.MediaLang;
 import net.pms.network.HTTPResource;
 import net.pms.parsers.YoutubeParser.VideoSource;
 import net.pms.store.StoreItem;
@@ -56,10 +55,10 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		return launchTranscode(resource, media, params, List.of());
 	}
 
-	synchronized ProcessWrapper launchTranscode(StoreItem resource, MediaInfo media, OutputParams params,
+	ProcessWrapper launchTranscode(StoreItem resource, MediaInfo media, OutputParams params,
 		List<VideoSource> sources) throws IOException {
 		List<String> command = buildCommand(resource, media, params, sources);
-		return command == null ? null : runHlsTranscodeProcess(params, command);
+		return command == null ? null : new InternalJavaProcessImpl(HlsTranscodeCache.open(resource, media, params, command));
 	}
 
 	List<String> buildCommand(StoreItem resource, MediaInfo media, OutputParams params) throws IOException {
@@ -71,8 +70,6 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			LOGGER.error("No Hls configuration to transcode.");
 			return null;
 		}
-		params.setMinBufferSize(params.getMinFileSize());
-		params.setSecondReadMinSize(100000);
 		params.setWaitBeforeStart(0);
 		// Use device-specific conf
 		UmsConfiguration configuration = params.getMediaRenderer().getUmsConfiguration();
@@ -80,6 +77,11 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		boolean needVideo = hlsConfiguration.video.resolutionWidth > -1;
 		boolean needAudio = hlsConfiguration.audioStream > -1;
 		boolean needSubtitle = hlsConfiguration.subtitle > -1;
+		HlsHelper.SubtitleMode subtitleMode = HlsHelper.subtitleMode(resource, params.getMediaRenderer());
+		boolean burnSubtitles = needVideo && subtitleMode == HlsHelper.SubtitleMode.BURN_IN;
+		if (needSubtitle && subtitleMode != HlsHelper.SubtitleMode.WEBVTT) {
+			return null;
+		}
 		boolean resolvedInputs = !sources.isEmpty();
 
 		// Build the command line
@@ -87,8 +89,6 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 
 		cmdList.add(getExecutable());
 
-		// XXX squashed bug - without this, ffmpeg hangs waiting for a confirmation
-		// that it can write to a file that already exists i.e. the named pipe
 		cmdList.add("-y");
 
 		setLogLevel(cmdList, configuration);
@@ -102,19 +102,10 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 
 		if (resolvedInputs) {
 			for (VideoSource source : sources) {
-				addWebInput(cmdList, source, params.getTimeSeek(), params.getTimeEnd() - params.getTimeSeek());
+				// The cache sets the seek and output duration for the shared segment window.
+				addWebInput(cmdList, source, 0, 0);
 			}
 		} else {
-			if (params.getTimeSeek() > 0) {
-				cmdList.add("-ss");
-				cmdList.add("" + (int) params.getTimeSeek());
-			}
-
-			if (params.getTimeEnd() > 0 && !needSubtitle) {
-				cmdList.add("-t");
-				cmdList.add(String.valueOf(params.getTimeEnd() - params.getTimeSeek()));
-			}
-
 			//don't decode stream if not needed
 			if (!needVideo) {
 				cmdList.add("-vn");
@@ -122,7 +113,7 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 			if (!needAudio) {
 				cmdList.add("-an");
 			}
-			if (!needSubtitle && !(needVideo && HlsHelper.hasExplicitTrackSelection(resource))) {
+			if (!needSubtitle && !burnSubtitles) {
 				cmdList.add("-sn");
 			}
 			cmdList.add("-i");
@@ -130,9 +121,8 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		}
 
 		List<String> videoFilters = List.of();
-		if (needVideo && HlsHelper.hasExplicitTrackSelection(resource)) {
-			var subtitle = resource.getMediaSubtitle();
-			params.setSid(subtitle != null && subtitle.getId() != MediaLang.DUMMY_ID ? subtitle : null);
+		if (needVideo && (burnSubtitles || HlsHelper.hasExplicitTrackSelection(resource))) {
+			params.setSid(burnSubtitles ? resource.getMediaSubtitle() : null);
 			// HLS uses copyts, so subtitle timestamps must not be shifted on seeks.
 			videoFilters = getVideoFilterOptions(resource, media, params, false, true, true);
 			cmdList.addAll(videoFilters);
@@ -141,16 +131,12 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		if (needSubtitle) {
 			cmdList.add("-map");
 			cmdList.add("0:s:" + hlsConfiguration.subtitle);
-			if (params.getTimeEnd() > 0) {
-				cmdList.add("-t");
-				cmdList.add(String.valueOf(params.getTimeEnd()));
-			}
 		} else {
 			cmdList.add("-sn");
 		}
 
 		if (resolvedInputs) {
-			if (needVideo) {
+			if (needVideo && !videoFilters.contains("-filter_complex")) {
 				cmdList.addAll(List.of("-map", "0:v:0"));
 			}
 			if (needAudio) {
@@ -169,6 +155,7 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 		//remove data
 		cmdList.add("-dn");
 		cmdList.add("-copyts");
+		cmdList.add("-start_at_zero");
 
 		//setup video
 		if (needVideo) {
@@ -176,8 +163,14 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 				int width = hlsConfiguration.video.resolutionWidth;
 				int height = hlsConfiguration.video.resolutionHeight;
 				if (resolvedInputs) {
-					cmdList.addAll(List.of("-vf", "scale=" + width + ":" + height +
-						":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,setsar=1"));
+					String scale = "scale=" + width + ":" + height +
+						":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+					int graph = cmdList.indexOf("-filter_complex");
+					if (graph >= 0) {
+						cmdList.set(graph + 1, cmdList.get(graph + 1) + "," + scale);
+					} else {
+						cmdList.addAll(List.of("-vf", scale));
+					}
 					String bitrate = String.valueOf(hlsConfiguration.video.maxVideoBitRate);
 					cmdList.addAll(List.of("-maxrate", bitrate, "-bufsize", bitrate));
 				} else {
@@ -274,21 +267,6 @@ public class FFmpegHlsVideo extends FFMpegVideo {
 
 		// Encoder threads
 		setEncodingThreads(cmdList, configuration);
-
-		cmdList.add("-f");
-		if (needSubtitle && !needAudio && !needVideo) {
-			cmdList.add("webvtt");
-		} else {
-			cmdList.add(FormatConfiguration.MPEGTS);
-			cmdList.add("-skip_estimate_duration_from_pts");
-			cmdList.add("1");
-			cmdList.add("-use_wallclock_as_timestamps");
-			cmdList.add("1");
-			//transcodeOptions.add("-mpegts_flags");
-			//transcodeOptions.add("latm");
-			cmdList.add("-movflags");
-			cmdList.add("frag_keyframe"); //frag_keyframe
-		}
 
 		return cmdList;
 	}

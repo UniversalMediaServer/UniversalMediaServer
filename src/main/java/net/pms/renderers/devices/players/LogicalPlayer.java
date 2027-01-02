@@ -56,7 +56,7 @@ public abstract class LogicalPlayer extends MinimalPlayer {
 	}
 
 	@Override
-	public abstract void setURI(String uri, String metadata);
+	public abstract boolean setURI(String uri, String metadata);
 
 	public PlaylistItem resolveURI(String uri, String metadata) {
 		if (uri != null) {
@@ -72,7 +72,7 @@ public abstract class LogicalPlayer extends MinimalPlayer {
 				// Note: here metadata (if any) is actually the resource name
 				StoreResource resource = renderer.getMediaStore().getValidResource(uri, metadata);
 				if (resource instanceof StoreItem storeItem) {
-					return new PlaylistItem(storeItem.getMediaURL("", true), resource.getDisplayName(), DidlHelper.getDidlString(resource));
+					return new PlaylistItem(storeItem.getMediaURL("", true), resource.getDisplayName(), DidlHelper.getDidlResults(List.of(resource)));
 				}
 			}
 		}
@@ -96,8 +96,8 @@ public abstract class LogicalPlayer extends MinimalPlayer {
 					metadata = item.getMetadata();
 					state.setName(item.getName());
 				}
-				if (uri != null && !uri.equals(state.getUri())) {
-					setURI(uri, metadata);
+				if (uri != null && !uri.equals(state.getUri()) && !setURI(uri, metadata)) {
+					return;
 				}
 			}
 			play();
@@ -168,7 +168,7 @@ public abstract class LogicalPlayer extends MinimalPlayer {
 		for (int i = 0; i < list.size(); i++) {
 			StoreResource r = list.get(i);
 			if (r instanceof StoreItem item && !(r instanceof VirtualVideoAction) && !item.isFolder()) {
-				playlist.add(index, item.getMediaURL("", true), r.getDisplayName(), DidlHelper.getDidlString(r), i == selIndex);
+				playlist.add(index, item.getMediaURL("", true), r.getDisplayName(), DidlHelper.getDidlResults(List.of(r)), i == selIndex);
 			}
 		}
 	}

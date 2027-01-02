@@ -38,7 +38,7 @@ public class ChromecastPlayer extends LogicalPlayer {
 	}
 
 	@Override
-	public void setURI(String uri, String metadata) {
+	public boolean setURI(String uri, String metadata) {
 		PlaylistItem playlistItem = resolveURI(uri, metadata);
 		if (playlistItem != null) {
 			// this is a bit circular but what the heck
@@ -46,15 +46,17 @@ public class ChromecastPlayer extends LogicalPlayer {
 			StoreItem item = r instanceof StoreItem libraryItem ? libraryItem : null;
 			if (item == null) {
 				LOGGER.debug("Bad media in cc seturi: " + uri);
-				return;
+				return false;
 			}
 			try {
 				api.launchApp(MEDIA_PLAYER);
 				api.load("", null, playlistItem.getUri(), item.getMimeType());
+				return true;
 			} catch (IOException e) {
 				LOGGER.debug("Bad chromecast load: " + e);
 			}
 		}
+		return false;
 	}
 
 	@Override

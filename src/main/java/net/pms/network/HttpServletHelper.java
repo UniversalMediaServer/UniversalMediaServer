@@ -378,7 +378,12 @@ public abstract class HttpServletHelper extends HttpServlet {
 				LOGGER.debug("Audio transfer {} finished: sent={} ageMs={} lastPhase={}", transferId, sendBytes,
 					TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), diagnostics.phase);
 			}
-			context.complete();
+			try {
+				context.complete();
+			} catch (IllegalStateException e) {
+				// A disconnect or timeout can complete the request while the copy is running.
+				LOGGER.debug("Stream request was already completed when copying finished", e);
+			}
 		}
 	}
 

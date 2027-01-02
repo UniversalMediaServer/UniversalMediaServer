@@ -21,7 +21,10 @@ import javax.swing.DefaultComboBoxModel;
 
 public interface BasicPlayer extends ActionListener {
 
-	public void setURI(String uri, String metadata);
+	/**
+	 * Sets the current media and returns whether the player accepted it.
+	 */
+	public boolean setURI(String uri, String metadata);
 
 	public void pressPlay(String uri, String metadata);
 

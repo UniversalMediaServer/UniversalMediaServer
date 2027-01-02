@@ -110,7 +110,8 @@ public abstract class MinimalPlayer implements BasicPlayer {
 	}
 
 	@Override
-	public void setURI(String uri, String metadata) {
+	public boolean setURI(String uri, String metadata) {
+		return false;
 	}
 
 	@Override

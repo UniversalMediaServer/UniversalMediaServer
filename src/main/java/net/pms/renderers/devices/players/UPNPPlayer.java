@@ -51,14 +51,15 @@ public class UPNPPlayer extends LogicalPlayer {
 	}
 
 	@Override
-	public void setURI(String uri, String metadata) {
+	public boolean setURI(String uri, String metadata) {
 		PlaylistItem item = resolveURI(uri, metadata);
 		if (item != null) {
 			if (item.getName() != null) {
 				state.setName(item.getName());
 			}
-			JUPnPDeviceHelper.setAVTransportURI(dev, item.getUri(), renderer.isPushMetadata() ? item.getMetadata() : null);
+			return JUPnPDeviceHelper.setAVTransportURI(dev, item.getUri(), renderer.isPushMetadata() ? item.getMetadata() : null);
 		}
+		return false;
 	}
 
 	@Override

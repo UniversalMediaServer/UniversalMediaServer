@@ -37,16 +37,17 @@ public class WebGuiPlayer extends LogicalPlayer {
 	}
 
 	@Override
-	public void setURI(String uri, String metadata) {
+	public boolean setURI(String uri, String metadata) {
 		PlaylistItem item = resolveURI(uri, metadata);
 		if (item != null) {
 			StoreResource r = renderer.getMediaStore().getValidResource(item.getUri(), item.getName());
 			if (r != null) {
 				((WebGuiRenderer) renderer).sendMessage("setPlayId", r.getId());
-				return;
+				return true;
 			}
 		}
 		LOGGER.debug("Bad uri " + uri);
+		return false;
 	}
 
 	@Override

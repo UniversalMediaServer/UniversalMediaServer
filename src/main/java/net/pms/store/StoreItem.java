@@ -89,6 +89,7 @@ public abstract class StoreItem extends StoreResource {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(StoreItem.class);
 	private static final int STOP_PLAYING_DELAY = 4000;
+	private static final int STREAM_RETRY_INTERVAL_MS = 500;
 	private static final double CONTAINER_OVERHEAD = 1.04;
 
 	/**
@@ -977,6 +978,7 @@ public abstract class StoreItem extends StoreResource {
 		}
 
 		// (Re)start transcoding process if necessary
+		int streamWaitMillis = 5000;
 		if (externalProcess == null || externalProcess.isDestroyed() || hlsConfiguration != null) {
 			// First playback attempt => start new transcoding process
 			LOGGER.debug("Starting transcode/remux of " + getName() + " with media info: " + mediaInfo);
@@ -985,9 +987,9 @@ public abstract class StoreItem extends StoreResource {
 				// This must be a resume - so need to set lastTimeSeek to avoid a restart of the process
 				// from a new seek request to the same resume point
 				LOGGER.debug("Setting last time seek (from resume) to: " + params.getTimeSeek() + " seconds");
-				lastTimeSeek = params.getTimeSeek();
 			}
 
+			lastTimeSeek = params.getTimeSeek();
 			externalProcess = getTranscodingSettings().getEngine().launchTranscode(this, mediaInfo, params);
 			if (params.getWaitBeforeStart() > 0) {
 				LOGGER.trace("Sleeping for {} milliseconds", params.getWaitBeforeStart());
@@ -1014,22 +1016,12 @@ public abstract class StoreItem extends StoreResource {
 
 				params.setMinBufferSize(1);
 
-				new Thread(() -> externalProcess.stopProcess(), "External Process Stopper").start();
-
-				ProcessWrapper newExternalProcess = getTranscodingSettings().getEngine().launchTranscode(this, mediaInfo, params);
-
-				try {
-					Thread.sleep(1000);
-				} catch (InterruptedException e) {
-					LOGGER.error(null, e);
-					Thread.currentThread().interrupt();
-				}
-
-				if (newExternalProcess == null) {
-					LOGGER.trace("External process instance is null... sounds not good");
-				}
-
-				externalProcess = newExternalProcess;
+				ProcessWrapper previousProcess = externalProcess;
+				externalProcess = null;
+				new Thread(previousProcess::stopProcess, "External Process Stopper").start();
+				externalProcess = getTranscodingSettings().getEngine().launchTranscode(this, mediaInfo, params);
+				// A restarted engine has an extra second to publish its stream.
+				streamWaitMillis += 1000;
 			}
 		}
 
@@ -1037,32 +1029,23 @@ public abstract class StoreItem extends StoreResource {
 			return null;
 		}
 
-		InputStream is = null;
-		int timer = 0;
-		while (is == null && timer < 10) {
-			is = externalProcess.getInputStream(low);
-			timer++;
-			if (is == null) {
-				LOGGER.debug("External input stream instance is null... sounds not good, waiting 500ms");
-				try {
-					Thread.sleep(500);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
+		InputStream is = externalProcess.getInputStream(low);
+		for (int waited = 0; is == null && waited < streamWaitMillis; waited += STREAM_RETRY_INTERVAL_MS) {
+			LOGGER.debug("Waiting for transcoder output stream");
+			try {
+				Thread.sleep(STREAM_RETRY_INTERVAL_MS);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				break;
 			}
+			is = externalProcess.getInputStream(low);
 		}
 
-		// fail fast: don't leave a process running indefinitely if it's
-		// not producing output after params.waitbeforestart milliseconds + 5 seconds
-		// this cleans up lingering MEncoder web video transcode processes that hang
-		// instead of exiting
 		if (is == null && !externalProcess.isDestroyed()) {
-			Runnable r = () -> {
-				LOGGER.error("External input stream instance is null... stopping process");
-				externalProcess.stopProcess();
-			};
-
-			new Thread(r, "Hanging External Process Stopper").start();
+			LOGGER.error("Transcoder output stream unavailable, stopping process");
+			ProcessWrapper stalledProcess = externalProcess;
+			externalProcess = null;
+			new Thread(stalledProcess::stopProcess, "Hanging External Process Stopper").start();
 		}
 
 		return is;
