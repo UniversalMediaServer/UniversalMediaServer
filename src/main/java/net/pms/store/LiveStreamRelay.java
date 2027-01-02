@@ -16,6 +16,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +38,14 @@ public final class LiveStreamRelay {
 	}
 
 	// Package-visible so failure and watchdog tests do not need real-time radio delays.
-	record Timing(long idleMs, long recoveryMs, long lingerMs, long retryMs, long openMs) {
+	record Timing(long idleMs, long recoveryMs, long lingerMs, long retryMs, long openMs, LongSupplier recoveryClock) {
+		Timing(long idleMs, long recoveryMs, long lingerMs, long retryMs, long openMs) {
+			this(idleMs, recoveryMs, lingerMs, retryMs, openMs, System::nanoTime);
+		}
+
+		long remainingRecoveryMs(long recoverySince) {
+			return recoveryMs - TimeUnit.NANOSECONDS.toMillis(recoveryClock.getAsLong() - recoverySince);
+		}
 	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(LiveStreamRelay.class);
@@ -474,7 +482,7 @@ public final class LiveStreamRelay {
 						nextDiagnostics = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
 					}
 					if (current == null) {
-						long remaining = timing.recoveryMs() - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - recoverySince);
+						long remaining = timing.remainingRecoveryMs(recoverySince);
 						if (remaining <= 0) {
 							LOGGER.warn("Live upstream {} did not recover within {} ms", displayKey, timing.recoveryMs());
 							break;
@@ -483,7 +491,7 @@ public final class LiveStreamRelay {
 						if (stopped || lingerExpired()) {
 							break;
 						}
-						remaining = timing.recoveryMs() - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - recoverySince);
+						remaining = timing.remainingRecoveryMs(recoverySince);
 						if (remaining <= 0) {
 							continue;
 						}
@@ -528,9 +536,9 @@ public final class LiveStreamRelay {
 							break;
 						}
 						if (recoverySince == 0) {
-							recoverySince = System.nanoTime();
+							recoverySince = timing.recoveryClock().getAsLong();
 						}
-					} else if (recoverySince != 0 && System.nanoTime() - recoverySince >= TimeUnit.MILLISECONDS.toNanos(timing.recoveryMs())) {
+					} else if (recoverySince != 0 && timing.remainingRecoveryMs(recoverySince) <= 0) {
 						// Opening successfully but never delivering audio must not reset the recovery deadline.
 						break;
 					}
