@@ -25,6 +25,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.openhft.hashing.LongHashFunction;
@@ -76,7 +77,7 @@ public class ResourceIdentifier {
 		// The scheme decides how to read it. Trying URI.create() first, as it was done
 		// before, threw for every plain path containing a character that is not allowed
 		// in a URI - a space for example - which happens for most files of a library.
-		if (StringUtils.startsWithIgnoreCase(uri, "file:")) {
+		if (Strings.CI.startsWith(uri, "file:")) {
 			try {
 				return new File(URI.create(uri));
 			} catch (IllegalArgumentException e) {

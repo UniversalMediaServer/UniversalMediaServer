@@ -146,18 +146,11 @@ public class IOKitUtils {
 				return assertionIdRef.getValue();
 			}
 			throw new IOKitException("IOPMAssertionCreateWithName failed with error code: " + ioReturn.toStandardString());
-		} else if (MacUtils.isMacOsVersionEqualOrGreater("10.5.0")) {
-			@SuppressWarnings("deprecation")
-			KernReturnT ioReturn = IOKIT.IOPMAssertionCreate(assertionType, IOKit.kIOPMAssertionLevelOn, assertionIdRef);
-			if (ioReturn == DefaultKernReturnT.KERN_SUCCESS) {
-				return assertionIdRef.getValue();
-			}
-			throw new IOKitException("IOPMAssertionCreate failed with error code: " + ioReturn.toStandardString());
 		}
 		throw new IOKitException(
-			"Unable to disable sleep mode; maxOS " +
+			"Unable to disable sleep mode; macOS " +
 			System.getProperty("os.version") +
-			"doesn't support sleep prevention"
+			" doesn't support sleep prevention"
 		);
 	}
 

@@ -39,7 +39,7 @@ export default function MediaMetadataPanel({ i18n, player, media, metadata, chil
   )
 
   function getMetadataImages(metadata?: VideoMetadata, media?: BaseMedia) {
-    let logo, poster, imdb, tmdb
+    let logo, poster, posterWidth, imdb, tmdb
     if (metadata && metadata.imdbID) {
       imdb = (<a href={'https://www.imdb.com/title/' + metadata.imdbID} rel="noopener noreferrer" target="_blank">{imdbSvg}</a>)
     }
@@ -99,6 +99,7 @@ export default function MediaMetadataPanel({ i18n, player, media, metadata, chil
             return (currentValue.vote_average > previousValue.vote_average) ? currentValue : previousValue
           })
           poster = (<img style={{ maxHeight: '100%', maxWidth: '100%' }} src={metadata.imageBaseURL + 'w500' + betterPoster.file_path} alt="Poster" />)
+          posterWidth = 500
         }
       }
     }
@@ -118,10 +119,12 @@ export default function MediaMetadataPanel({ i18n, player, media, metadata, chil
     }
     if (!poster && metadata && metadata.poster) {
       poster = (<img style={{ maxHeight: '100%', maxWidth: '100%' }} src={metadata.poster} alt="poster" />)
+      posterWidth = metadata.poster.includes('/w500/') ? 500 : '100%'
     }
-    if (!poster && media && media.id) {
+    // Only our thumbnail has the fully played overlay
+    if (media && media.id && (!poster || media.isFullyPlayedMark)) {
       const updateId = media.updateId ? '?update=' + media.updateId : ''
-      poster = (<img style={{ maxHeight: '100%', maxWidth: '100%' }} src={playerApiUrl + 'thumbnail/' + player.uuid + '/' + media.id + updateId} alt="thumbnail" />)
+      poster = (<img style={{ width: posterWidth, maxHeight: '100%', maxWidth: '100%' }} src={playerApiUrl + 'thumbnail/' + player.uuid + '/' + media.id + updateId} alt="thumbnail" />)
     }
     return { logo, poster }
   }
