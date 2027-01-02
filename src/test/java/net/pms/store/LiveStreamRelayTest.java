@@ -8,12 +8,14 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class LiveStreamRelayTest {
@@ -45,7 +47,11 @@ public class LiveStreamRelayTest {
 	private static final LiveStreamRelay.Timing TEST_TIMING = new LiveStreamRelay.Timing(2000, 2000, 1000, 10, 500);
 
 	private static LiveStreamRelay.Listener listenOnce(String key, LiveStreamRelay.SourceOpener opener) {
-		return LiveStreamRelay.listen(key, opener, "test", TEST_TIMING, false);
+		return listenOnce(key, opener, TEST_TIMING);
+	}
+
+	private static LiveStreamRelay.Listener listenOnce(String key, LiveStreamRelay.SourceOpener opener, LiveStreamRelay.Timing timing) {
+		return LiveStreamRelay.listen(key, opener, "test", timing, false);
 	}
 
 	@AfterEach
@@ -176,13 +182,16 @@ public class LiveStreamRelayTest {
 	@Test
 	public void endlessEmptyReconnectsHaveABoundedRecoveryDeadline() throws Exception {
 		AtomicInteger opens = new AtomicInteger();
-		var timing = new LiveStreamRelay.Timing(100, 300, 1000, 10, 100);
+		AtomicLong now = new AtomicLong();
+		var timing = new LiveStreamRelay.Timing(100, 300, 1000, 10, 5000, now::get);
 		try (var listener = LiveStreamRelay.listen(UUID.randomUUID().toString(), () -> {
 			opens.incrementAndGet();
+			// Start at a nonzero time and reach the original deadline on the second retry.
+			now.addAndGet(TimeUnit.MILLISECONDS.toNanos(150));
 			return new LiveStreamRelay.Source(new ByteArrayInputStream(new byte[0]), null);
 		}, "test", timing, true)) {
-			assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertEquals(-1, listener.read()));
-			assertTrue(opens.get() > 1);
+			assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertEquals(-1, listener.read()));
+			assertEquals(3, opens.get(), "Empty reconnects must not restart the recovery deadline");
 		}
 	}
 
@@ -360,19 +369,22 @@ public class LiveStreamRelayTest {
 	}
 
 	@Test
+	@Timeout(30)
 	public void concurrentJoinersReceiveEveryByteExactlyOnce() throws Exception {
+		// Keep the idle watchdog outside the test timeout while the joiners are scheduled.
+		var timing = new LiveStreamRelay.Timing(60000, 2000, 1000, 10, 5000);
 		for (int round = 0; round < 30; round++) {
 			Source source = new Source();
 			String key = UUID.randomUUID().toString();
 			var joined = new java.util.ArrayList<LiveStreamRelay.Listener>();
-			try (var first = listenOnce(key, () -> new LiveStreamRelay.Source(source, null));
+			try (var first = listenOnce(key, () -> new LiveStreamRelay.Source(source, null), timing);
 				var workers = Executors.newFixedThreadPool(9)) {
 				var start = new java.util.concurrent.CountDownLatch(1);
 				var futures = new java.util.ArrayList<java.util.concurrent.Future<LiveStreamRelay.Listener>>();
 				for (int i = 0; i < 8; i++) {
 					futures.add(workers.submit(() -> {
 						start.await();
-						return listenOnce(key, () -> { throw new AssertionError("Second upstream"); });
+						return listenOnce(key, () -> { throw new AssertionError("Second upstream"); }, timing);
 					}));
 				}
 				byte[] expected = new byte[40];
