@@ -1498,7 +1498,7 @@ public class FFMpegVideo extends Engine {
 			// basename of the named pipe:
 			String fifoName = String.format(
 				"ffmpegvideo_%d_%d",
-				Thread.currentThread().getId(),
+				Thread.currentThread().threadId(),
 				System.currentTimeMillis()
 			);
 
@@ -1819,7 +1819,7 @@ public class FFMpegVideo extends Engine {
 		// basename of the named pipe:
 		String fifoName = String.format(
 			"ffmpeghlsvideo_%d_%d",
-			Thread.currentThread().getId(),
+			Thread.currentThread().threadId(),
 			System.currentTimeMillis()
 		);
 

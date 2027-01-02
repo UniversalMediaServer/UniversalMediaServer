@@ -46,6 +46,7 @@ import java.util.function.Predicate;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.input.BOMInputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.pms.PMS;
@@ -622,7 +623,7 @@ public final class PlaylistFolder extends StoreContainer {
 			lastEntry = new StringBuilder();
 			while (br != null &&  (line = br.readLine()) != null) {
 				line = line.trim();
-				if ("#EXTM3U".equalsIgnoreCase(line) || StringUtils.startsWithIgnoreCase(line, DIRECTIVE_PLAYLIST_RATING)) {
+				if ("#EXTM3U".equalsIgnoreCase(line) || Strings.CI.startsWith(line, DIRECTIVE_PLAYLIST_RATING)) {
 					out.append(line).append(System.lineSeparator());
 				} else if (line.startsWith("#") && !isDbIdReferenceLine(line)) {
 					lastEntry.append(line).append(System.getProperty("line.separator"));
@@ -742,7 +743,7 @@ public final class PlaylistFolder extends StoreContainer {
 	}
 
 	private static boolean isDbIdReferenceLine(String line) {
-		return StringUtils.startsWithIgnoreCase(line, DIRECTIVE_DB_ID_RESOURCE);
+		return Strings.CI.startsWith(line, DIRECTIVE_DB_ID_RESOURCE);
 	}
 
 	private static boolean sameDbIdReference(String line, String encodedId) {

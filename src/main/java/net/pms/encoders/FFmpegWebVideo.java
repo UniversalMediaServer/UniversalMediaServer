@@ -229,7 +229,7 @@ public class FFmpegWebVideo extends FFMpegVideo {
 		// basename of the named pipe:
 		String fifoName = String.format(
 			"ffmpegwebvideo_%d_%d",
-			Thread.currentThread().getId(),
+			Thread.currentThread().threadId(),
 			System.currentTimeMillis()
 		);
 

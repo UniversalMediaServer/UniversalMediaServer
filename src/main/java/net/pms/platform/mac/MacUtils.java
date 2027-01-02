@@ -264,7 +264,7 @@ public class MacUtils extends PlatformUtils {
 
 	@Override
 	public boolean isPreventSleepSupported() {
-		return isMacOsVersionEqualOrGreater("10.5.0");
+		return isMacOsVersionEqualOrGreater("10.6.0");
 	}
 
 	@Override

@@ -18,7 +18,10 @@ package net.pms.store.item;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.File;
+import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +36,7 @@ import net.pms.store.MediaInfoStore;
 import net.pms.store.container.FileTranscodeVirtualFolder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 public class WebStreamResolutionTest {
 
@@ -43,6 +47,27 @@ public class WebStreamResolutionTest {
 		System.setProperty(PMS.PROPERTY_RUNNING_TESTS, "true");
 		PMS.setConfiguration(new UmsConfiguration(false));
 		renderer = new Renderer(new RendererConfiguration(new File("src/main/external-resources/renderers/VLC-for-desktop.conf")));
+	}
+
+	@Test
+	void inputStreamOpensEncodedFileUrl(@TempDir Path directory) throws Exception {
+		byte[] content = {1, 2, 3};
+		Path file = Files.write(directory.resolve("test stream.mpg"), content);
+		WebVideoStream stream = new WebVideoStream(renderer, "Stream", file.toUri().toString(), null);
+		try (InputStream input = stream.getInputStream()) {
+			assertNotNull(input);
+			assertArrayEquals(content, input.readAllBytes());
+		}
+		assertNull(stream.getLastStreamError());
+	}
+
+	@Test
+	void invalidInputStreamUrlsReportAnError() {
+		for (String url : new String[]{null, "relative/path", "http://[invalid"}) {
+			WebVideoStream stream = new WebVideoStream(renderer, "Stream", url, null);
+			assertNull(stream.getInputStream());
+			assertNotNull(stream.getLastStreamError());
+		}
 	}
 
 	@Test

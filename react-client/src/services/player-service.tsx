@@ -50,6 +50,7 @@ export interface BaseMedia {
   id: string
   name: string
   fullyplayed?: boolean
+  isFullyPlayedMark?: boolean
   updateId?: string
 }
 
